@@ -14,7 +14,7 @@ It is run the same way as my [Data Analysis Playbook](https://github.com/HarjiiB
 
 ## Status
 
-Version 0.3.1: the repository scaffold, the Mac set-up checked, the design rules for video, and the platform figures. Version 1.0 is reached when every recipe has been tested on a real video and written down. The milestones are tracked in the Backlog issue.
+Version 0.4.0: the repository scaffold, the Mac set-up checked, the design rules for video, the platform figures, the video-folder templates and `new_video.py`. Version 1.0 is reached when every recipe has been tested on a real video and written down. The milestones are tracked in the Backlog issue.
 
 ## Repository structure
 
@@ -30,7 +30,7 @@ video-playbook/
 ├── brands/                   one file per brand
 ├── styles/                   named edit styles
 ├── recipes/                  one file per editing task, tested before it is written
-├── tools/                    new_video.py, make_video.py, check_video.py
+├── tools/                    new_video.py, make_video.py, check_video.py, common.py
 ├── templates/                brief, storyboard and publish log templates
 └── examples/                 storyboards and stills from finished videos
 ```

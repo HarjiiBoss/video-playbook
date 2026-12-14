@@ -1,0 +1,43 @@
+# Storyboard: {{slug}}
+# Times are MM:SS.mmm (HH:MM:SS.mmm over an hour), read from the clip itself.
+# make_video.py only makes a draft until approval.status is approved and approved_on is filled in.
+
+video:
+  brand: {{brand}}
+  style: null
+  outputs:
+    - platform:              # tiktok | youtube-shorts | youtube | x
+      route:                 # as in the brief
+      ratio:                 # 9:16 | 1:1 | 4:5 | 16:9
+  target_length:             # MM:SS.mmm
+
+approval:
+  status: draft              # draft | approved
+  approved_on: null          # YYYY-MM-DD
+  notes: null
+
+footage:                     # files in this video's raw/ folder
+  - id: c1
+    file: raw/
+    note:
+
+cover:                       # design rule 8
+  clip:
+  at:
+  text: null
+
+shots:
+  - id: s1
+    purpose: opening         # design rule 8: the first second is planned
+    clip:
+    in:
+    out:
+    speed: 1
+
+audio:
+  original: keep             # keep | mute
+  music: null
+  fade_in: 0
+  fade_out: 0
+
+overrides: []                # from the brief: one entry per rule and place
