@@ -2,7 +2,7 @@
 ## How Claude Edits a Video, the Same Way Every Time
 
 **Author:** Taofeek Salami  
-**Current Version:** 0.1.0  
+**Current Version:** 0.1.1  
 **First Formalised:** December 2026  
 **Last Updated:** December 2026
 
@@ -20,7 +20,8 @@ It covers short social videos and YouTube videos made with ffmpeg on a Mac: cutt
 
 | Version | Date | Major Changes |
 |---------|------|---------------|
-| **0.1.0** | December 2026 | Repository scaffold: folder structure, Mac set-up (ffmpeg-full, whisper.cpp, a Homebrew Python venv), where footage lives, the disk rule, licence terms for brand media, and how far a brand file can override the design rules. Stages, recipes, tools and templates are named but not yet written. |
+| 0.1.0 | December 2026 | Repository scaffold: folder structure, Mac set-up (ffmpeg-full, whisper.cpp, a Homebrew Python venv), where footage lives, the disk rule, licence terms for brand media, and how far a brand file can override the design rules. Stages, recipes, tools and templates are named but not yet written. |
+| **0.1.1** | December 2026 | Set-up checked from a fresh terminal, and the check commands added with their expected results (Checking the Set-up). PyYAML pinned to 6.0.4. |
 
 ---
 
@@ -82,6 +83,36 @@ Everything runs on the Mac. Claude can also run renders and checks in its own wo
    ffmpeg -hide_banner -filters | grep -wE "drawtext|subtitles|ass|loudnorm|ebur128|silencedetect|xfade|whisper"
    ```
    All eight should be listed. The tools run this check themselves before rendering.
+
+## Checking the Set-up
+
+Run this after the first-time set-up, and again after any Homebrew or macOS update. Quit Terminal (Cmd+Q) and open it again first, so the shell starts from `~/.zshrc` alone.
+
+```bash
+which ffmpeg
+ffmpeg -version | head -1
+ffmpeg -hide_banner -filters | grep -wE "drawtext|subtitles|ass|loudnorm|ebur128|silencedetect|xfade|whisper"
+which whisper-cli
+ls -lh ~/models/whisper
+cd ~/video-playbook
+source .venv/bin/activate
+which python
+python --version
+python -c "import yaml; print(yaml.__version__)"
+df -h ~ | tail -1
+```
+
+| Check | Expected | Result on 14 Dec 2026 |
+|-------|----------|-----------------------|
+| `which ffmpeg` | `/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg` | Pass |
+| ffmpeg version | 9.1 or later | 9.1 |
+| Filters | All eight listed | Pass |
+| `which whisper-cli` | `/opt/homebrew/bin/whisper-cli` | Pass |
+| Whisper model | `ggml-large-v3-turbo-q5_0.bin` in `~/models/whisper/` | 547 MB |
+| `which python` (venv active) | `~/video-playbook/.venv/bin/python`, even with conda's `(base)` active | Pass |
+| Python | 3.13 | 3.13.18 |
+| PyYAML | 6.0.4 | 6.0.4 |
+| Free space | 15 GB or more (Disk Rule) | 50 GB |
 
 ## Whisper test (14 December 2026)
 
