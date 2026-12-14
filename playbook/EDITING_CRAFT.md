@@ -50,13 +50,13 @@ Hard cuts stay the default. A transition is a choice with a reason, not decorati
 2. **A visual change every 2 to 4 seconds** in videos under 60 seconds: a cut, a text card, a punch-in or a clear movement (*starting value*).
 3. **Varied shot lengths.** No more than three shots in a row of the same length (within 0.3 s).
 4. **Slower where it matters.** The key moment (the reveal, the price, the result) holds at least twice as long as the median shot.
-5. **Cuts on beats.** With music, a shot marked `on_beat: true` starts on the nearest beat, measured from the track (*from milestone 7*). Not every cut: a cut on every beat becomes a metronome.
+5. **Cuts on beats.** With music, a shot marked `on_beat: true` starts on the nearest beat, found in the track by aubio. The cut moves only if a beat is within 0.25 s; the shot before it gets longer or shorter to make room, and for a crossfade the middle of the mix lands on the beat. Not every cut: a cut on every beat becomes a metronome.
 
 ## 5. Speed and Movement
 
 | Effect | Rule | Storyboard |
 |--------|------|------------|
-| Speed ramp | Ease into and out of a speed-up over 0.3–0.8 s instead of jumping, so a timelapse starts and ends smoothly | `speed_ramp: {in: 0.5, out: 0.5}` (seconds of easing) |
+| Speed ramp | Ease into and out of a speed-up over 0.3–0.8 s instead of jumping, so a timelapse starts and ends smoothly. The speed changes in 5 even steps on a ratio scale (for 5×: 1.31, 1.71, 2.24, 2.92, 3.82×); the eased parts play slower, so the shot gets longer | `speed_ramp: {in: 0.5, out: 0.5}` (seconds of easing) |
 | Punch-in | A 1.10–1.25× zoom on a key moment, held at least 1 s. At most one per 15 seconds, never on two cuts in a row | `punch_in: {at: "00:01.200", scale: 1.15, hold: 1.0}` |
 | Stabilisation | Handheld shots that shake, never shots where the camera moves on purpose. Done on the original frames, before any speed change. The correction may move the picture at most 5% of its height each way, and a fixed 10% zoom hides the edges, so the crop never passes 10% | `stabilise: true` |
 
@@ -70,9 +70,10 @@ Hard cuts stay the default. A transition is a choice with a reason, not decorati
 
 1. **Voice clean-up**, in this order: cut rumble below 80 Hz, reduce steady noise, shape with EQ, then compress gently (about 3 : 1) so quiet and loud words sit closer together (*starting values*). `audio.voice: clean`.
 2. **Room tone.** Gaps opened by J-cuts, L-cuts or trimmed silence are filled with the room's own quiet sound, never digital silence. `audio.room_tone: true`.
-3. **Music ducked under speech** by 10 to 15 dB while someone speaks, rising again in pauses. `audio.music.duck: true`.
-4. **Sound effects** are subtle and licensed: felt more than heard, each logged in `publish.yaml` like music. `audio.sfx`. A whoosh on every cut is banned (DESIGN_RULES.md rule 10).
-5. Then loudness, as PLATFORMS.md says.
+3. **Music** is a track we hold a licence for, kept in the video's `music/` folder and logged in `publish.yaml` before the full render. For posts that sell, Pixabay Music: commercial use without credit; avoid tracks whose page mentions Content ID. TikTok's in-app sounds cannot be mixed, measured or cut to, and on a personal account its general library is not cleared for business posts. `audio.music: {file, start, level_db}`.
+4. **Music ducked under speech** by 10 to 15 dB while someone speaks, rising again in pauses. `audio.music.duck: true`.
+5. **Sound effects** are subtle and licensed: felt more than heard, each logged in `publish.yaml` like music. `audio.sfx`. A whoosh on every cut is banned (DESIGN_RULES.md rule 10).
+6. Then loudness, as PLATFORMS.md says.
 
 ## 8. Captions
 
