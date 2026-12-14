@@ -1,0 +1,356 @@
+"""Render a video from its storyboard.
+
+Usage, from ~/video-playbook with the .venv active:
+
+    python tools/make_video.py ~/videos/<brand>/<slug>
+    python tools/make_video.py ~/videos/<brand>/<slug> --draft
+
+While the storyboard's approval.status is draft (or with --draft), it makes only a
+preview: a contact sheet and a 540p video with DRAFT in its name (The Approval Gate).
+Once approved, it makes the full render, one file per output, in out/.
+
+How it works (playbook, decision R1): each shot is rendered to its own short file in
+out/work/, then the pieces are joined without re-encoding the picture. A piece is only
+re-rendered when its shot, its clip or the output settings change.
+
+This first version cuts, joins, sets speed, fits footage to the ratio, fades the
+sound and sets loudness. Text, captions, music and covers come with their recipes.
+"""
+
+import argparse
+import datetime
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+
+from common import REPO, check_ffmpeg, fail
+
+# Output sizes for each ratio (PLATFORMS.md, Masters): 1080 px on the short side.
+SIZES = {"9:16": (1080, 1920), "1:1": (1080, 1080), "4:5": (1080, 1350), "16:9": (1920, 1080)}
+
+# Frame rates a video can be set to. Phone footage often has an odd or varying rate
+# (27.9 fps, say); every piece must share one steady rate to be joined, so the clips'
+# rate is rounded to the nearest of these, never above 60 (PLATFORMS.md, Masters).
+STANDARD_FPS = [24, 25, 30, 48, 50, 60]
+
+# Encoder settings (decision R4). CRF is x264's quality setting: lower is better and bigger.
+FINAL = {"short_side": 1080, "crf": 18, "preset": "slow"}
+DRAFT = {"short_side": 540, "crf": 28, "preset": "veryfast"}
+
+# Loudness (PLATFORMS.md, Masters): -14 LUFS integrated, -1 dBTP true peak.
+LOUDNESS = "I=-14:TP=-1:LRA=11"
+
+TIME_RE = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2}(?:\.\d{1,3})?)$")
+
+
+# ---------------------------------------------------------------- reading the storyboard
+
+def seconds(value, where: str) -> float:
+    """Turn 'MM:SS.mmm' or 'HH:MM:SS.mmm' into seconds."""
+    if not isinstance(value, str):
+        # YAML reads an unquoted 39:55 as the number 2395 (base 60), silently.
+        # Requiring quotes stops that mistake.
+        fail(f"{where}: write the time in quotes, for example \"39:55.000\" (got {value!r}).")
+    m = TIME_RE.match(value.strip())
+    if not m:
+        fail(f"{where}: {value!r} is not MM:SS.mmm or HH:MM:SS.mmm.")
+    hours, minutes, secs = m.groups()
+    return int(hours or 0) * 3600 + int(minutes) * 60 + float(secs)
+
+
+def probe(path: Path) -> dict:
+    """Read a clip's duration and average frame rate with ffprobe."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=avg_frame_rate:format=duration", "-of", "json", str(path)],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    info = json.loads(out)
+    num, den = info["streams"][0]["avg_frame_rate"].split("/")
+    return {"duration": float(info["format"]["duration"]), "fps": float(num) / float(den)}
+
+
+def has_audio(path: Path) -> bool:
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+         "-of", "csv=p=0", str(path)],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    return bool(out.strip())
+
+
+def load(folder: Path) -> dict:
+    """Read storyboard.yaml and stop on anything that would make a wrong render."""
+    path = folder / "storyboard.yaml"
+    if not path.exists():
+        fail(f"no storyboard.yaml in {folder}.")
+    sb = yaml.safe_load(path.read_text())
+
+    brand = sb["video"]["brand"]
+    if not (REPO / "brands" / f"{brand}.md").exists():
+        fail(f"no brand file brands/{brand}.md.")
+
+    outputs = sb["video"].get("outputs") or []
+    if not outputs:
+        fail("video.outputs is empty.")
+    for o in outputs:
+        if o.get("ratio") not in SIZES:
+            fail(f"output {o.get('platform')}: ratio must be one of {', '.join(SIZES)}.")
+        if not o.get("platform"):
+            fail("every output needs a platform.")
+
+    clips = {}
+    for c in sb.get("footage") or []:
+        f = folder / c["file"]
+        if not f.is_file():
+            fail(f"footage {c['id']}: {f} not found.")
+        clips[c["id"]] = {"path": f, **probe(f)}
+
+    shots = sb.get("shots") or []
+    if not shots:
+        fail("no shots.")
+    for s in shots:
+        where = f"shot {s.get('id')}"
+        if s.get("clip") not in clips:
+            fail(f"{where}: clip {s.get('clip')!r} is not in footage.")
+        s["_in"] = seconds(s["in"], f"{where} in")
+        s["_out"] = seconds(s["out"], f"{where} out")
+        clip_len = clips[s["clip"]]["duration"]
+        if not 0 <= s["_in"] < s["_out"]:
+            fail(f"{where}: in must be before out.")
+        if s["_out"] > clip_len + 0.05:
+            fail(f"{where}: out {s['out']} is past the end of clip {s['clip']} "
+                 f"({clip_len:.3f} s).")
+        s["_out"] = min(s["_out"], clip_len)
+        s["_speed"] = float(s.get("speed", 1))
+        if s["_speed"] <= 0:
+            fail(f"{where}: speed must be above 0.")
+        focus = s.get("focus", 0.5)
+        if not 0 <= float(focus) <= 1:
+            fail(f"{where}: focus must be between 0 and 1.")
+        s["_focus"] = float(focus)
+        if s.get("text"):
+            print(f"Note: {where} has text; text cards are not drawn yet (text recipe, milestone 7).")
+
+    if sb.get("cover"):
+        print("Note: the cover is not exported yet (covers recipe, milestones 7 and 10).")
+    if (sb.get("audio") or {}).get("music"):
+        print("Note: music is not mixed in yet (music recipe, milestone 7).")
+
+    sb["_clips"] = clips
+    return sb
+
+
+def approved(sb: dict) -> bool:
+    """The Approval Gate: approved status and a real date."""
+    a = sb.get("approval") or {}
+    if a.get("status") != "approved":
+        return False
+    when = a.get("approved_on")
+    if isinstance(when, datetime.date):
+        return True
+    try:
+        datetime.date.fromisoformat(str(when))
+        return True
+    except ValueError:
+        fail("approval.status is approved but approved_on is not a date (YYYY-MM-DD).")
+
+
+# ---------------------------------------------------------------- rendering
+
+def run(cmd: list) -> subprocess.CompletedProcess:
+    """Run ffmpeg; on failure show its last lines, which say what went wrong."""
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0:
+        print("\n".join(res.stderr.splitlines()[-15:]), file=sys.stderr)
+        fail("ffmpeg failed (its message is above).")
+    return res
+
+
+def frame_size(ratio: str, short_side: int) -> tuple:
+    w, h = SIZES[ratio]
+    scale = short_side / min(w, h)
+    # Sizes must be even numbers for 4:2:0 video.
+    return int(round(w * scale / 2) * 2), int(round(h * scale / 2) * 2)
+
+
+def choose_fps(sb: dict) -> int:
+    used = {s["clip"] for s in sb["shots"]}
+    top = max(sb["_clips"][c]["fps"] for c in used)
+    return min(STANDARD_FPS, key=lambda r: abs(r - top))
+
+
+def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path) -> Path:
+    """Render one shot to a piece: cut, speed, fit to the frame, steady frame rate."""
+    clip = sb["_clips"][s["clip"]]
+    w, h = size
+    keep_sound = (sb.get("audio") or {}).get("original", "keep") == "keep" and s["_speed"] == 1
+    length = (s["_out"] - s["_in"]) / s["_speed"]
+
+    # The piece's name is a fingerprint of everything that shapes it, so an unchanged
+    # shot is not rendered again (decision R1).
+    key = json.dumps([s["clip"], s["_in"], s["_out"], s["_speed"], s["_focus"], keep_sound,
+                      w, h, fps, mode, clip["path"].stat().st_size,
+                      clip["path"].stat().st_mtime], sort_keys=True)
+    piece = work / f"{s['id']}-{hashlib.sha1(key.encode()).hexdigest()[:10]}.mkv"
+    if piece.exists():
+        print(f"  {s['id']}: unchanged, reused")
+        return piece
+
+    # Video filters, in order:
+    #   setpts   restarts the timestamps at 0 and divides them by the speed
+    #   fps      makes the frame rate steady
+    #   scale    grows the picture until it covers the frame (decision R2: fill)
+    #   crop     cuts the excess; focus 0 keeps the left/top edge, 1 the right/bottom
+    vf = (f"setpts=(PTS-STARTPTS)/{s['_speed']},fps={fps},"
+          f"scale={w}:{h}:force_original_aspect_ratio=increase,"
+          f"crop={w}:{h}:(iw-{w})*{s['_focus']}:(ih-{h})*{s['_focus']},"
+          f"setsar=1,format=yuv420p")
+
+    cmd = ["ffmpeg", "-y", "-v", "error",
+           # -ss and -to before -i: seek in the input; ffmpeg still cuts on the exact frame.
+           "-ss", f"{s['_in']:.3f}", "-to", f"{s['_out']:.3f}", "-i", str(clip["path"])]
+    if keep_sound and has_audio(clip["path"]):
+        cmd += ["-map", "0:v:0", "-map", "0:a:0",
+                "-af", "asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo"]
+    else:
+        # Sped-up shots and muted footage get silence (decision R3), so every piece
+        # has a sound track and the pieces join cleanly.
+        cmd += ["-f", "lavfi", "-t", f"{length:.3f}", "-i", "anullsrc=r=48000:cl=stereo",
+                "-map", "0:v:0", "-map", "1:a:0"]
+    cmd += ["-vf", vf, "-t", f"{length:.3f}",
+            "-c:v", "libx264", "-profile:v", "high", "-crf", str(mode["crf"]),
+            "-preset", mode["preset"], "-pix_fmt", "yuv420p",
+            "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+            # Audio stays uncompressed in the pieces; it is encoded once, at the end.
+            "-c:a", "pcm_s16le", str(piece)]
+    run(cmd)
+    print(f"  {s['id']}: rendered ({length:.2f} s)")
+    return piece
+
+
+def loudness_filter(joined: Path, fades: str) -> str:
+    """Two-pass loudness: measure first, then set it exactly (linear, so no pumping)."""
+    res = run(["ffmpeg", "-hide_banner", "-i", str(joined), "-vn",
+               "-af", f"{fades}loudnorm={LOUDNESS}:print_format=json", "-f", "null", "-"])
+    # loudnorm prints its measurements as JSON at the end of the log.
+    m = json.loads(res.stderr[res.stderr.rindex("{"):res.stderr.rindex("}") + 1])
+    if float(m["input_i"]) < -70:
+        # Silence (or nearly): there is nothing to set the loudness of.
+        return fades.rstrip(",") or "anull"
+    return (f"{fades}loudnorm={LOUDNESS}:measured_I={m['input_i']}:measured_TP={m['input_tp']}"
+            f":measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}"
+            f":offset={m['target_offset']}:linear=true")
+
+
+def assemble(pieces: list, sb: dict, total: float, target: Path, work: Path) -> None:
+    """Join the pieces (picture copied, not re-encoded), fade and set the loudness."""
+    listing = work / f"{target.stem}-pieces.txt"
+    listing.write_text("".join(f"file '{p.resolve()}'\n" for p in pieces))
+    joined = work / f"{target.stem}-joined.mkv"
+    run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
+         "-c", "copy", str(joined)])
+
+    audio = sb.get("audio") or {}
+    fades = ""
+    if float(audio.get("fade_in") or 0) > 0:
+        fades += f"afade=t=in:d={float(audio['fade_in'])},"
+    if float(audio.get("fade_out") or 0) > 0:
+        d = float(audio["fade_out"])
+        fades += f"afade=t=out:st={max(total - d, 0):.3f}:d={d},"
+
+    run(["ffmpeg", "-y", "-v", "error", "-i", str(joined),
+         "-af", loudness_filter(joined, fades) + ",aresample=48000",
+         "-c:v", "copy", "-c:a", "aac", "-b:a", "384k",
+         # faststart puts the index at the front, so platforms can start playing sooner.
+         "-movflags", "+faststart", str(target)])
+
+
+def contact_sheet(pieces: list, shots: list, target: Path, work: Path) -> None:
+    """One still from the middle of each shot, in a grid, in shot order."""
+    stills = []
+    for p, s in zip(pieces, shots):
+        mid = (s["_out"] - s["_in"]) / s["_speed"] / 2
+        still = work / f"{p.stem}.png"
+        run(["ffmpeg", "-y", "-v", "error", "-ss", f"{mid:.3f}", "-i", str(p),
+             "-frames:v", "1", str(still)])
+        stills.append(still)
+    cols = min(len(stills), 4)
+    inputs = []
+    for st in stills:
+        inputs += ["-i", str(st)]
+    # xstack lays the stills out on a grid, each placed at a multiple of the first
+    # still's width (w0) and height (h0); a missing cell at the end stays black.
+    pos = []
+    for i in range(len(stills)):
+        c, r = i % cols, i // cols
+        x = "+".join(["w0"] * c) or "0"
+        y = "+".join(["h0"] * r) or "0"
+        pos.append(f"{x}_{y}")
+    if len(stills) == 1:
+        run(["ffmpeg", "-y", "-v", "error", "-i", str(stills[0]), str(target)])
+    else:
+        run(["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex",
+             f"xstack=inputs={len(stills)}:layout={'|'.join(pos)}:fill=black",
+             str(target)])
+
+
+# ---------------------------------------------------------------- main
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Render a video from its storyboard.")
+    parser.add_argument("folder", type=Path, help="The video folder, ~/videos/<brand>/<slug>")
+    parser.add_argument("--draft", action="store_true", help="Make the draft even if approved")
+    args = parser.parse_args()
+
+    folder = args.folder.expanduser().absolute()
+    check_ffmpeg()
+    sb = load(folder)
+    slug = folder.name
+
+    final = approved(sb) and not args.draft
+    mode = FINAL if final else DRAFT
+    fps = choose_fps(sb)
+    total = sum((s["_out"] - s["_in"]) / s["_speed"] for s in sb["shots"])
+    out = folder / "out"
+    work = out / "work"
+    work.mkdir(parents=True, exist_ok=True)
+
+    print(f"{slug}: {'FULL RENDER' if final else 'DRAFT'}, {len(sb['shots'])} shots, "
+          f"{total:.2f} s, {fps} fps")
+    target_len = sb["video"].get("target_length")
+    if target_len:
+        print(f"Target length {target_len}: this cut is {total - seconds(target_len, 'target_length'):+.2f} s from it.")
+
+    # Outputs that share a ratio share the same pieces.
+    for ratio in dict.fromkeys(o["ratio"] for o in sb["video"]["outputs"]):
+        size = frame_size(ratio, mode["short_side"])
+        print(f"{ratio} at {size[0]} x {size[1]}:")
+        pieces = [render_shot(s, sb, size, fps, mode, work) for s in sb["shots"]]
+        name = ratio.replace(":", "x")
+        if final:
+            for o in (o for o in sb["video"]["outputs"] if o["ratio"] == ratio):
+                target = out / f"{slug}-{o['platform']}-{name}.mp4"
+                assemble(pieces, sb, total, target, work)
+                print(f"  -> {target.relative_to(folder)}")
+        else:
+            target = out / f"{slug}-{name}-DRAFT.mp4"
+            assemble(pieces, sb, total, target, work)
+            sheet = out / f"{slug}-{name}-DRAFT-contact-sheet.png"
+            contact_sheet(pieces, sb["shots"], sheet, work)
+            print(f"  -> {target.relative_to(folder)}")
+            print(f"  -> {sheet.relative_to(folder)} (shots left to right, top to bottom: "
+                  f"{', '.join(s['id'] for s in sb['shots'])})")
+
+    if not final:
+        print("Draft only. Approve the storyboard (approval.status: approved, approved_on: date) "
+              "for the full render.")
+
+
+if __name__ == "__main__":
+    main()

@@ -2,7 +2,7 @@
 ## How Claude Edits a Video, the Same Way Every Time
 
 **Author:** Taofeek Salami  
-**Current Version:** 0.4.0  
+**Current Version:** 0.5.0  
 **First Formalised:** December 2026  
 **Last Updated:** December 2026
 
@@ -25,7 +25,8 @@ It covers short social videos and YouTube videos made with ffmpeg on a Mac: cutt
 | 0.2.0 | December 2026 | Design rules for video (`DESIGN_RULES.md`): words per text card, caption limits from the Netflix English guide, type sizes, contrast worked out against a scrim's worst case, a 60 px margin plus platform areas, banned faces and font files kept in the repo, graphics motion, opening frame, one highlight per brand, tells to remove, and a check before export. |
 | 0.3.0 | December 2026 | Platform figures (`PLATFORMS.md`), checked 14 December 2026 with sources: one master per ratio at 1080 px on the short side, H.264 and AAC-LC at the recorded frame rate, −14 LUFS and −1 dBTP, length and file-size limits by upload route, bitrate guidance, and 9:16 button areas to be measured from phone screenshots, with the largest published figures used until then. |
 | 0.3.1 | December 2026 | 9:16 button areas measured from screenshots (TikTok on a Tecno Camon 50 Pro, YouTube Shorts on a Tecno Pouvoir 4 Pro) and the figures `check_video.py` uses, rounded up with 20 px for error, replacing the largest published figures. Design rules: anything that has to be seen stays 60 px from the side edges, because TikTok cuts about 36 px off each side on tall screens. |
-| **0.4.0** | December 2026 | Video folders: briefs, storyboards and publish logs kept with the footage in `~/videos/<brand>/<slug>/`, named `YYYY-MM-DD-short-name`; times written as `MM:SS.mmm`; the approval gate (drafts get a contact sheet and a 540p preview only). Templates for `brief.md`, `storyboard.yaml` and `publish.yaml`, and `tools/new_video.py`. Covers and thumbnails added as a v1.0 recipe. |
+| 0.4.0 | December 2026 | Video folders: briefs, storyboards and publish logs kept with the footage in `~/videos/<brand>/<slug>/`, named `YYYY-MM-DD-short-name`; times written as `MM:SS.mmm`; the approval gate (drafts get a contact sheet and a 540p preview only). Templates for `brief.md`, `storyboard.yaml` and `publish.yaml`, and `tools/new_video.py`. Covers and thumbnails added as a v1.0 recipe. |
+| **0.5.0** | December 2026 | `tools/make_video.py`, first version: reads and checks the storyboard, renders each shot to a reusable piece (cut, speed, fill and crop with `focus`, one steady frame rate), joins the pieces, fades the sound and sets −14 LUFS; drafts get a 540p preview and a contact sheet until the storyboard is approved. Tested on two phone clips (one upright with a rotation tag, one sideways sped up 8×). |
 
 ---
 
@@ -72,6 +73,26 @@ Each video has one folder, `~/videos/<brand>/<slug>/`. The slug is the planned p
 | `out/` | Drafts and renders |
 
 Times in a storyboard are written `MM:SS.mmm` (for example `"39:55.000"`), as QuickTime shows them when scrubbing a clip; `HH:MM:SS.mmm` for clips over an hour.
+
+## Making a Video
+
+```bash
+python tools/make_video.py ~/videos/<brand>/<slug>            # draft, or full render once approved
+python tools/make_video.py ~/videos/<brand>/<slug> --draft    # draft even when approved
+```
+
+`make_video.py` reads `storyboard.yaml` and stops on anything that would make a wrong render: a missing clip, a shot past the end of its clip, an unquoted time, an unknown ratio.
+
+| How it renders | Why |
+|----------------|-----|
+| Each shot is rendered to its own file in `out/work/`, then the pieces are joined without re-encoding the picture. A piece is reused until its shot, its clip or the output settings change. | One wrong shot can be opened on its own, and a change re-renders only that shot. |
+| Footage fills the frame and the excess is cropped, centred. A shot's `focus` (0 = left or top edge, 1 = right or bottom) moves the crop. | No bars; the crop is written in the storyboard and approved with it. |
+| A shot with a speed other than 1 loses its own sound. | Sound at high speed is noise; music covers it. |
+| Every clip is set to one steady frame rate: the highest average rate among the clips, rounded to 24, 25, 30, 48, 50 or 60. | Phone footage often has an odd, varying rate (27.9 fps, say); pieces must share one rate to join. |
+| Final: x264, CRF 18, preset `slow`, 1080 px short side. Draft: 540 px, CRF 28, preset `veryfast`. | CRF is x264's quality setting (lower is better and bigger). `slow` packs more quality into each MB. |
+| Sound is faded as the storyboard says, then set to −14 LUFS and −1 dBTP in two passes (measure, then set). | PLATFORMS.md, Masters. Two passes hit the target without pumping. |
+
+Final renders are masters, not upload files: phone footage at CRF 18 can run to about 25 Mbps, far over a 72 MB limit for a minute of video. Fitting a file to its upload limit is the compression recipe.
 
 ## The Approval Gate
 

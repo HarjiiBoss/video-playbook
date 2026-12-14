@@ -32,7 +32,8 @@ shots:
     clip:
     in:
     out:
-    speed: 1
+    speed: 1                 # sound is dropped when speed is not 1
+    focus: 0.5               # where to crop: 0 = left/top edge, 1 = right/bottom
 
 audio:
   original: keep             # keep | mute
