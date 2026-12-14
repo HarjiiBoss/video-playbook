@@ -75,12 +75,18 @@ def check(path: Path, output: dict, total: float, draft: bool) -> list:
     d = info["duration"]
     res.append(("PASS" if abs(d - total) <= 0.1 else "FAIL", "length vs storyboard",
                 f"{d:.2f} s (storyboard {total:.2f} s)"))
+    # The maximum is either one number for every upload route, or a list by route.
+    route = output.get("route")
     limit = plat.get("max_length_s")
+    if isinstance(limit, dict):
+        limit = limit.get(route, limit.get("any", "unknown"))
     if limit is None:
         res.append(("PASS", "length vs platform", f"{d:.2f} s (no maximum)"))
+    elif limit == "unknown":
+        res.append(("WARN", "length vs platform", f"{d:.2f} s; no maximum known for route {route!r}"))
     else:
         res.append(("PASS" if d <= limit else "FAIL", "length vs platform",
-                    f"{d:.2f} s (maximum {limit} s)"))
+                    f"{d:.2f} s (maximum {limit} s, route {route})"))
     if output["platform"] == "youtube" and output["ratio"] in VERTICAL and d <= 180:
         res.append(("WARN", "YouTube Short", "square or vertical and 3 minutes or less: "
                     "YouTube will treat this as a Short"))
@@ -89,7 +95,6 @@ def check(path: Path, output: dict, total: float, draft: bool) -> list:
     if not draft:
         limits = plat.get("file_limit_mb") or {}
         mb = path.stat().st_size / 1e6
-        route = output.get("route")
         cap = limits.get(route, limits.get("any"))
         if not limits:
             res.append(("PASS", "file size", f"{mb:.1f} MB (no limit)"))

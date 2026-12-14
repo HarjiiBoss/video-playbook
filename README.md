@@ -14,7 +14,7 @@ It is run the same way as my [Data Analysis Playbook](https://github.com/HarjiiB
 
 ## Status
 
-Version 0.7.0: the repository scaffold, the Mac set-up checked, the design rules for video, the platform figures, the video-folder templates, first versions of the three tools, and the first brand file. Version 1.0 is reached when every recipe has been tested on a real video and written down. The milestones are tracked in the Backlog issue.
+Version 0.7.1: the repository scaffold, the Mac set-up checked, the design rules for video, the platform figures, the video-folder templates, first versions of the three tools, and the first brand file. Version 1.0 is reached when every recipe has been tested on a real video and written down. The milestones are tracked in the Backlog issue.
 
 ## Repository structure
 
@@ -45,3 +45,5 @@ See [Set-up](playbook/VIDEO_PLAYBOOK.md#set-up) in the playbook.
 The code and text in this repository are released under the [MIT License](LICENSE).
 
 Brand assets and example media (stills, logos and anything taken from someone's footage) are not covered by the MIT License. They belong to their owners and appear here only with permission.
+
+The fonts in `brands/fonts/` are under the SIL Open Font License; each font's licence file is in its folder.

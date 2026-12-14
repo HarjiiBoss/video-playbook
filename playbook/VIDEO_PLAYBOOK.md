@@ -2,7 +2,7 @@
 ## How Claude Edits a Video, the Same Way Every Time
 
 **Author:** Taofeek Salami  
-**Current Version:** 0.7.0  
+**Current Version:** 0.7.1  
 **First Formalised:** December 2026  
 **Last Updated:** December 2026
 
@@ -28,7 +28,8 @@ It covers short social videos and YouTube videos made with ffmpeg on a Mac: cutt
 | 0.4.0 | December 2026 | Video folders: briefs, storyboards and publish logs kept with the footage in `~/videos/<brand>/<slug>/`, named `YYYY-MM-DD-short-name`; times written as `MM:SS.mmm`; the approval gate (drafts get a contact sheet and a 540p preview only). Templates for `brief.md`, `storyboard.yaml` and `publish.yaml`, and `tools/new_video.py`. Covers and thumbnails added as a v1.0 recipe. |
 | 0.5.0 | December 2026 | `tools/make_video.py`, first version: reads and checks the storyboard, renders each shot to a reusable piece (cut, speed, fill and crop with `focus`, one steady frame rate), joins the pieces, fades the sound and sets −14 LUFS; drafts get a 540p preview and a contact sheet until the storyboard is approved. Tested on two phone clips (one upright with a rotation tag, one sideways sped up 8×). |
 | 0.6.0 | December 2026 | `tools/check_video.py`: frame size, length (against the storyboard and the platform), file size by upload route and loudness, with a PASS/WARN/FAIL report saved beside each file; drafts get the length and loudness checks only. Platform numbers the tools use moved to `playbook/platforms.yaml`, which `make_video.py` and `check_video.py` both read. `make_video.py` aims peaks at −1.5 dBTP, after a render measured −0.9 on the Mac. |
-| **0.7.0** | December 2026 | First brand file, `brands/midesyarncreation.md`: colours from her card's design file with contrast ratios (solid purple panels), Oswald Bold and Atkinson Hyperlegible with their font files and licences in `brands/fonts/`, prices in Oswald (Atkinson has no ₦), a yellow yarn-strand highlight, her logo redrawn as SVG in `brands/assets/`, a footage naming rule, tone, and a Whisper word list with US and UK stitch names. |
+| 0.7.0 | December 2026 | First brand file, `brands/midesyarncreation.md`: colours from her card's design file with contrast ratios (solid purple panels), Oswald Bold and Atkinson Hyperlegible with their font files and licences in `brands/fonts/`, prices in Oswald (Atkinson has no ₦), a yellow yarn-strand highlight, her logo redrawn as SVG in `brands/assets/`, a footage naming rule, tone, and a Whisper word list with US and UK stitch names. |
+| **0.7.1** | December 2026 | Fixes from the v0.7.0 audit. X limits by upload route: 140 seconds and 512 MB from the web and apps without Premium; the 20-minute and 8 GB figures apply only to API uploads; `check_video.py` reads lengths by route. Outputs are set only in `storyboard.yaml`; the brief points to it. `make_video.py` re-renders pieces made by an older version of itself, and labels contact-sheet stills with their shot id. Design rules mark the frame-sampling and button-area checks as coming in milestone 11. LICENSE excludes brand assets and example stills; the README names the fonts' licence. C2PA metadata removed from the logo SVGs. Brand file: monogram `#000000`; her agreement to her area being named. |
 
 ---
 
@@ -42,8 +43,8 @@ Brief → Storyboard (approval gate) → Edit → Check → Export → Publish l
 
 | Stage | What happens |
 |-------|--------------|
-| 1. Brief | What the video is for, which brand, which platform and upload route (for example, TikTok from the Android app), and the footage available. |
-| 2. Storyboard | A shot-by-shot plan in `storyboard.yaml`. Nothing is rendered in full until the storyboard is approved (see The Approval Gate). |
+| 1. Brief | What the video is for, which brand, and the footage available. |
+| 2. Storyboard | The outputs (platform, upload route such as TikTok from the Android app, and ratio) and a shot-by-shot plan in `storyboard.yaml`. Nothing is rendered in full until the storyboard is approved (see The Approval Gate). |
 | 3. Edit | `make_video.py` renders the video from the approved storyboard. |
 | 4. Check | `check_video.py` checks the render against the platform and the design rules. |
 | 5. Export | The final file for each platform. |
@@ -68,8 +69,8 @@ Each video has one folder, `~/videos/<brand>/<slug>/`. The slug is the planned p
 
 | Item | Holds |
 |------|-------|
-| `brief.md` | A block of fields (brand, outputs, upload route, deadline), then what the video is for, in words |
-| `storyboard.yaml` | The shot-by-shot plan and the approval status |
+| `brief.md` | A block of fields (brand, slug, posting date, deadline), then what the video is for, in words |
+| `storyboard.yaml` | The outputs (platform, upload route, ratio), the shot-by-shot plan and the approval status. The outputs are set here only, so there is one place to change them. |
 | `publish.yaml` | Post links and dates, and the music's title, source and licence |
 | `raw/` | The footage, as it came off the phone |
 | `out/` | Drafts and renders |
@@ -87,7 +88,7 @@ python tools/make_video.py ~/videos/<brand>/<slug> --draft    # draft even when 
 
 | How it renders | Why |
 |----------------|-----|
-| Each shot is rendered to its own file in `out/work/`, then the pieces are joined without re-encoding the picture. A piece is reused until its shot, its clip or the output settings change. | One wrong shot can be opened on its own, and a change re-renders only that shot. |
+| Each shot is rendered to its own file in `out/work/`, then the pieces are joined without re-encoding the picture. A piece is reused until its shot, its clip, the output settings or `make_video.py` itself change. | One wrong shot can be opened on its own, and a change re-renders only that shot. |
 | Footage fills the frame and the excess is cropped, centred. A shot's `focus` (0 = left or top edge, 1 = right or bottom) moves the crop. | No bars; the crop is written in the storyboard and approved with it. |
 | A shot with a speed other than 1 loses its own sound. | Sound at high speed is noise; music covers it. |
 | Every clip is set to one steady frame rate: the highest average rate among the clips, rounded to 24, 25, 30, 48, 50 or 60. | Phone footage often has an odd, varying rate (27.9 fps, say); pieces must share one rate to join. |
@@ -117,7 +118,7 @@ All the limits come from `playbook/platforms.yaml`. Button areas, caption contra
 
 ## The Approval Gate
 
-While `approval.status` is `draft`, `make_video.py` makes only a contact sheet (one still per shot, with its text placed) and a 540p preview with `DRAFT` in its file name. It renders in full only when `approval.status` is `approved` and `approval.approved_on` holds the date.
+While `approval.status` is `draft`, `make_video.py` makes only a contact sheet (one still per shot, labelled with its shot id) and a 540p preview with `DRAFT` in its file name. It renders in full only when `approval.status` is `approved` and `approval.approved_on` holds the date.
 
 
 ---
