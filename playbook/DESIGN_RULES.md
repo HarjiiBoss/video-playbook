@@ -109,7 +109,7 @@ Cuts, footage speed and pacing belong to the style file.
 
 ## 8. Opening Frame
 
-The first second and the cover image are planned in the storyboard as their own items. Each shows something unexpected that belongs to the subject. A plain title card fails this rule.
+The first second and the cover image are planned in the storyboard as their own items. Each shows something unexpected that belongs to the subject. A plain title card fails this rule. `make_video.py` exports the cover as a PNG with its card, with the draft for approval and with each full render.
 
 ## 9. Highlight
 

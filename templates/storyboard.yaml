@@ -21,10 +21,13 @@ footage:                     # files in this video's raw/ folder
     file: raw/
     note:
 
-cover:                       # design rule 8
+cover:                       # design rule 8; exported as a PNG with each render
   clip:
   at:
   text: null
+  # position: centre         # lower | upper | centre
+  # highlight: ""            # one word, drawn with the brand's highlight
+  # focus: 0.5               # only if no shot shows this moment of the clip
 
 shots:
   - id: s1
@@ -42,7 +45,7 @@ shots:
     # audio_tail: 0.5        # L-cut: this shot's sound runs on (10)
     # on_beat: true          # start on the nearest music beat, if within 0.25 s
     # speed_ramp: {in: 0.5, out: 0.5}  # seconds of easing into and out of the speed
-    # punch_in: {at: "00:01.200", scale: 1.15, hold: 1.0} # (7)
+    # punch_in: {at: "00:01.200", scale: 1.15, hold: 1.0} # jump closer and back
     # stabilise: true        # steady a handheld shot before any speed change
     # match_to: c1           # this shot only: colour-match to another clip
     # text:

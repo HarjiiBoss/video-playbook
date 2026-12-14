@@ -15,8 +15,9 @@ re-rendered when its shot, its clip or the output settings change.
 
 It cuts, joins, sets speed (with optional ramps), fits footage to the ratio, draws text
 cards, matches colour, steadies shaky shots, adds transitions, mixes in licensed music,
-moves cuts onto its beats, fades the sound and sets loudness. Captions and covers come
-with their recipes.
+moves cuts onto its beats, adds punch-ins, fades the sound and sets loudness. It also
+exports the cover and, where a master is over its upload limit, a smaller upload file.
+Captions come with their recipe.
 """
 
 import argparse
@@ -30,6 +31,7 @@ import sys
 from pathlib import Path
 
 import yaml
+from PIL import Image
 
 from common import REPO, check_ffmpeg, fail, load_platforms
 import colour
@@ -91,6 +93,17 @@ MUSIC_UNDER_DB = -12
 # Speed ramps (EDITING_CRAFT.md section 5, decision MU3): the speed changes in this many
 # even steps. Each step is a plain speed, so the ramp is easy to check frame by frame.
 RAMP_STEPS = 5
+# Punch-ins (EDITING_CRAFT.md section 5, decision PI1): an instant jump to a closer
+# framing and back, like a cut to a closer shot. Limits from the same section.
+PUNCH_SCALE = (1.10, 1.25)
+PUNCH_MIN_HOLD = 1.0
+PUNCH_GAP_S = 15         # at most one punch-in per 15 seconds of video
+
+# Compression (decision CP1): the upload file is aimed at 95% of the route's limit, so
+# the container's overhead and the encoder's small misses still fit. Below this video
+# bitrate, 1080p phone footage starts to look blocky (*starting value*), so it warns.
+UPLOAD_HEADROOM = 0.95
+UPLOAD_MIN_KBPS = 3000
 
 # Font for the shot labels on the contact sheet (any open-licence font in the repo would do).
 LABEL_FONT = REPO / "brands" / "fonts" / "atkinson-hyperlegible" / "AtkinsonHyperlegible-Bold.ttf"
@@ -220,6 +233,7 @@ def load(folder: Path) -> dict:
             for sh in (a_, b_):
                 if shot_len(sh) < half + 0.2:
                     fail(f"shot {sh['id']} is too short for the {b_['_trans']} next to it.")
+    check_punch_ins(shots)
     # Each shot knows what its neighbours do, so a dip can fade out at its end.
     for a_, b_ in zip(shots, shots[1:]):
         a_["_dip_out"] = b_["_trans_s"] / 2 if b_["_trans"] == "dip" else 0
@@ -238,13 +252,57 @@ def load(folder: Path) -> dict:
         fail("look must be brand, or left out.")
 
     if sb.get("cover"):
-        print("Note: the cover is not exported yet (covers recipe, milestones 7 and 10).")
+        check_cover(sb["cover"], clips)
     if sb["_music"] and total_length(sb) > sb["_music"]["length"] - sb["_music"]["start"] + 0.01:
         fail(f"the music runs out: {sb['_music']['length'] - sb['_music']['start']:.2f} s from "
              f"music.start, but the video is {total_length(sb):.2f} s.")
 
     sb["_clips"] = clips
     return sb
+
+
+def check_punch_ins(shots: list) -> None:
+    """punch_in: {at, scale, hold}, times in seconds of the shot as it plays.
+
+    EDITING_CRAFT.md section 5: 1.10-1.25x, held at least 1 s, at most one per
+    15 seconds of video, and never in two shots in a row.
+    """
+    start, times = 0.0, []
+    for k, s in enumerate(shots):
+        if k:
+            start += shot_len(shots[k - 1]) - (s["_trans_s"] if s["_trans"] == "crossfade" else 0)
+        p = s.get("punch_in")
+        s["_punch"] = None
+        if not p:
+            continue
+        where = f"shot {s['id']}"
+        at = seconds(p["at"], f"{where} punch_in at")
+        scale, hold = float(p.get("scale", 1.15)), float(p.get("hold", PUNCH_MIN_HOLD))
+        if not PUNCH_SCALE[0] <= scale <= PUNCH_SCALE[1]:
+            fail(f"{where}: punch_in scale must be {PUNCH_SCALE[0]} to {PUNCH_SCALE[1]}.")
+        if hold < PUNCH_MIN_HOLD:
+            fail(f"{where}: a punch-in is held at least {PUNCH_MIN_HOLD} s.")
+        if at + hold > shot_len(s) + 0.01:
+            fail(f"{where}: the punch-in runs past the end of the shot ({shot_len(s):.2f} s).")
+        if k and shots[k - 1].get("punch_in"):
+            fail(f"{where}: punch-ins in two shots in a row (EDITING_CRAFT.md section 5).")
+        if times and start + at - times[-1] < PUNCH_GAP_S:
+            fail(f"{where}: punch-ins are at least {PUNCH_GAP_S} s apart; the last was at "
+                 f"{times[-1]:.1f} s.")
+        times.append(start + at)
+        s["_punch"] = (at, scale, hold)
+
+
+def check_cover(cover: dict, clips: dict) -> None:
+    """cover: {clip, at, text, position, focus}: a still from a clip, with one card."""
+    if cover.get("clip") not in clips:
+        fail(f"cover: clip {cover.get('clip')!r} is not in footage.")
+    cover["_at"] = seconds(cover.get("at"), "cover at")
+    if cover["_at"] >= clips[cover["clip"]]["duration"]:
+        fail("cover: at is past the end of its clip.")
+    words = len(str(cover.get("text") or "").split())
+    if words > 12:
+        fail(f"cover: {words} words; design rule 1 allows 12.")
 
 
 def audio_length(path: Path) -> float:
@@ -539,7 +597,7 @@ def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path
                       w, h, fps, mode, TOOL_HASH, clip["path"].stat().st_size,
                       clip["path"].stat().st_mtime, s.get("text"), s.get("logo"),
                       s.get("logo_position"), s.get("_dip_in"), s.get("_dip_out"), platforms,
-                      s.get("_colour"), look, bool(s.get("stabilise")), s.get("_ramp"),
+                      s.get("_colour"), look, bool(s.get("stabilise")), s.get("_ramp"), s.get("_punch"),
                       brand_file.read_text() if card and brand_file.exists() else None],
                      sort_keys=True, default=str)
     piece = work / f"{s['id']}-{hashlib.sha1(key.encode()).hexdigest()[:10]}.mkv"
@@ -572,6 +630,15 @@ def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path
           f"scale={w}:{h}:force_original_aspect_ratio=increase,"
           f"crop={w}:{h}:(iw-{w})*{s['_focus']}:(ih-{h})*{s['_focus']},"
           f"setsar=1,format=yuv420p")
+    # A punch-in: a second, enlarged copy of the frame is laid over it while the punch-in
+    # lasts. It is cropped with the shot's focus, so the point the shot keeps in view stays
+    # where it is in the frame, and the jump reads as a cut to a closer shot.
+    if s.get("_punch"):
+        at, scale, hold = s["_punch"]
+        zw, zh = int(round(w * scale / 2) * 2), int(round(h * scale / 2) * 2)
+        vf += (f",split[pa][pb];[pb]scale={zw}:{zh},crop={w}:{h}:"
+               f"{(zw - w) * s['_focus']:.0f}:{(zh - h) * s['_focus']:.0f}[pz];"
+               f"[pa][pz]overlay=enable='between(t,{at:.3f},{at + hold:.3f})',format=yuv420p")
     # A dip to the brand colour: this shot fades in from it, or out to it at its end.
     if s.get("_dip_in") or s.get("_dip_out"):
         dip_colour = "0x" + text_cards.load_brand(sb["video"]["brand"])["colours"]["panel"].lstrip("#")
@@ -760,6 +827,93 @@ def contact_sheet(pieces: list, shots: list, target: Path, work: Path) -> None:
              str(target)])
 
 
+def export_cover(sb: dict, size: tuple, ratio: str, platforms: list, target: Path) -> None:
+    """The cover: one still at cover.at, with cover.text on one card (decision CV1).
+
+    It is made to look like the video. If a shot uses that moment of the clip, the
+    shot's crop and colour correction are used; otherwise the cover's own focus
+    (default 0.5) and a colour match measured around that moment. The card is drawn
+    by text_cards.py, like every other card, centred unless cover.position says so.
+    """
+    cover = sb["cover"]
+    clip = sb["_clips"][cover["clip"]]
+    at = cover["_at"]
+    w, h = size
+    shot = next((s for s in sb["shots"]
+                 if s["clip"] == cover["clip"] and s["_in"] <= at <= s["_out"]), None)
+    focus = float(cover.get("focus", shot["_focus"] if shot else 0.5))
+    corr = shot.get("_colour") if shot else None
+    if not shot and sb.get("match_to"):
+        ref_clip = sb["_clips"][sb["match_to"]]
+        ref = colour.neutral_stats(ref_clip["path"], 0, ref_clip["duration"])
+        cur = colour.neutral_stats(clip["path"], max(at - 1, 0), min(at + 1, clip["duration"]))
+        corr = colour.correction(cur, ref) if ref and cur else None
+    chain = ""
+    if corr:
+        chain += colour.match_filter(corr) + ","
+    if sb.get("look") == "brand":
+        chain += colour.look_filter(text_cards.load_brand(sb["video"]["brand"])["look"]) + ","
+    chain += (f"scale={w}:{h}:force_original_aspect_ratio=increase,"
+              f"crop={w}:{h}:(iw-{w})*{focus}:(ih-{h})*{focus},setsar=1")
+    still = target.with_suffix(".frame.png")
+    run(["ffmpeg", "-y", "-v", "error", "-ss", f"{at:.3f}", "-i", str(clip["path"]),
+         "-vf", chain, "-frames:v", "1", str(still)])
+    img = Image.open(still).convert("RGBA")
+    still.unlink()
+    if cover.get("text"):
+        item = {"words": cover["text"], "position": cover.get("position", "centre"),
+                "highlight": cover.get("highlight")}
+        card = text_cards.draw_card([item], None, None, sb["video"]["brand"], platforms, ratio, size)
+        img.alpha_composite(card)
+    img.convert("RGB").save(target)
+
+
+def bitrate_kbps(path: Path, stream: str) -> float:
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", stream, "-show_entries",
+         "stream=bit_rate", "-of", "csv=p=0", str(path)],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    return float(out) / 1000 if out and out != "N/A" else 0.0
+
+
+def fit_upload(master: Path, output: dict, total: float, work: Path) -> None:
+    """Make <master>-upload.mp4 under the route's file limit, if the master is over it.
+
+    Two-pass x264 (decision CP1): pass 1 measures how hard each part of the video is to
+    encode; pass 2 shares the bits out by that measurement, at an average bitrate worked
+    out from the limit. The sound is copied as it is. The master is never changed.
+    """
+    limits = PLATFORMS["platforms"][output["platform"]].get("file_limit_mb") or {}
+    cap = limits.get(output.get("route"), limits.get("any"))
+    upload = master.with_name(master.stem + "-upload.mp4")
+    if not cap:
+        return
+    mb = master.stat().st_size / 1e6
+    if mb <= cap:
+        if upload.exists():
+            upload.unlink()   # an upload file from an earlier, longer render would mislead
+        print(f"     {mb:.1f} MB is under the {cap} MB limit; upload this file as it is.")
+        return
+    # Bits available for the picture: the limit, less the margin and the sound.
+    kbps = cap * 1e6 * UPLOAD_HEADROOM * 8 / total / 1000 - bitrate_kbps(master, "a:0")
+    if kbps < UPLOAD_MIN_KBPS:
+        print(f"     Warning: only {kbps:.0f} kbps of picture fits {cap} MB at this length; "
+              f"expect blocky detail. A shorter cut or another route would look better.")
+    log = work / f"{master.stem}-2pass"
+    enc = ["-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-b:v", f"{kbps:.0f}k",
+           "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709",
+           "-colorspace", "bt709", "-passlogfile", str(log)]
+    run(["ffmpeg", "-y", "-v", "error", "-i", str(master), *enc, "-pass", "1", "-an",
+         "-f", "null", "-"])
+    run(["ffmpeg", "-y", "-v", "error", "-i", str(master), *enc, "-pass", "2",
+         "-c:a", "copy", "-movflags", "+faststart", str(upload)])
+    for f in work.glob(f"{log.name}*"):
+        f.unlink()   # pass-1 logs are only needed for pass 2
+    print(f"     -> {upload.name}: {upload.stat().st_size / 1e6:.1f} MB at {kbps:.0f} kbps "
+          f"(limit {cap} MB; master {mb:.1f} MB)")
+
+
 # ---------------------------------------------------------------- main
 
 def main() -> None:
@@ -808,6 +962,11 @@ def main() -> None:
                 target = out / f"{slug}-{o['platform']}-{name}.mp4"
                 assemble(pieces, sb, total, target, work, mode)
                 print(f"  -> {target.relative_to(folder)}")
+                fit_upload(target, o, total, work)
+                if sb.get("cover"):
+                    cover = out / f"{slug}-{o['platform']}-{name}-cover.png"
+                    export_cover(sb, size, ratio, [o["platform"]], cover)
+                    print(f"  -> {cover.relative_to(folder)}")
         else:
             target = out / f"{slug}-{name}-DRAFT.mp4"
             assemble(pieces, sb, total, target, work, mode)
@@ -815,6 +974,10 @@ def main() -> None:
             contact_sheet(pieces, sb["shots"], sheet, work)
             print(f"  -> {target.relative_to(folder)}")
             print(f"  -> {sheet.relative_to(folder)} (each still labelled with its shot id)")
+            if sb.get("cover"):
+                cover = out / f"{slug}-{name}-DRAFT-cover.png"
+                export_cover(sb, size, ratio, platforms, cover)
+                print(f"  -> {cover.relative_to(folder)}")
 
     if not final:
         print("Draft only. Approve the storyboard (approval.status: approved, approved_on: date) "

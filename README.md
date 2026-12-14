@@ -14,7 +14,7 @@ It is run the same way as my [Data Analysis Playbook](https://github.com/HarjiiB
 
 ## Status
 
-Version 0.12.0: the repository scaffold, the Mac set-up checked, the design rules for video, the platform figures, the video-folder templates, first versions of the three tools, and the first brand file. Version 1.0 is reached when every recipe has been tested on a real video and written down. The milestones are tracked in the Backlog issue.
+Version 0.13.0: the repository scaffold, the Mac set-up checked, the design rules for video, the platform figures, the video-folder templates, first versions of the three tools, and the first brand file. Version 1.0 is reached when every recipe has been tested on a real video and written down. The milestones are tracked in the Backlog issue.
 
 ## Repository structure
 
