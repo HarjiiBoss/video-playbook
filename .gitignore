@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+
+# macOS
+.DS_Store
+
+# Footage, audio and renders live in ~/videos/<brand>/<video-slug>/, never here.
+# These lines are a safety net against an accidental `git add`.
+*.mp4
+*.mov
+*.m4v
+*.mkv
+*.webm
+*.avi
+*.wav
+*.m4a
+*.mp3
+*.aac
+*.flac
+
+# Whisper models live in ~/models/whisper/
+*.bin
