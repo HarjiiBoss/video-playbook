@@ -70,7 +70,7 @@ Her original phone footage only, from her phone's gallery. Not used:
 - Videos saved out of TikTok, which carry the TikTok logo and handle burned into the picture (the `watermark-…` files in her folder, which were later shared by Xender).
 - Copies that came through WhatsApp or another app at 720 × 1280, when the original exists: they are enlarged 1.5× to fill a 1080 × 1920 master and look soft.
 
-She has agreed to stills from her footage appearing in `examples/`. She has agreed to her area (Tanke, Ilorin) being named in this public file.
+She has agreed to stills from her footage appearing in `examples/`. She has agreed to her area (Tanke, Ilorin) being named in this public file. Her child models some pieces (seen from behind in the hijab clips); as the child's parent, she has agreed to those clips and their stills being used, here and in `examples/`.
 
 **File names in a video's `raw/` folder:** `product-colour-view-NN`, lower case with hyphens, for example `hijab-mustard-gold-left-01.jpg` or `baby-wrap-blue-flat-card-01.mp4`. Views: front, back, left, right, flat, flat-card, worn, packed, making. Files are renamed when copied into `raw/`, and the phone's original file name goes in that clip's `note` in the storyboard.
 
