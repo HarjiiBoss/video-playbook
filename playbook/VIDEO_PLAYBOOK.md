@@ -2,7 +2,7 @@
 ## How Claude Edits a Video, the Same Way Every Time
 
 **Author:** Taofeek Salami  
-**Current Version:** 0.7.1  
+**Current Version:** 0.7.2  
 **First Formalised:** December 2026  
 **Last Updated:** December 2026
 
@@ -29,7 +29,8 @@ It covers short social videos and YouTube videos made with ffmpeg on a Mac: cutt
 | 0.5.0 | December 2026 | `tools/make_video.py`, first version: reads and checks the storyboard, renders each shot to a reusable piece (cut, speed, fill and crop with `focus`, one steady frame rate), joins the pieces, fades the sound and sets −14 LUFS; drafts get a 540p preview and a contact sheet until the storyboard is approved. Tested on two phone clips (one upright with a rotation tag, one sideways sped up 8×). |
 | 0.6.0 | December 2026 | `tools/check_video.py`: frame size, length (against the storyboard and the platform), file size by upload route and loudness, with a PASS/WARN/FAIL report saved beside each file; drafts get the length and loudness checks only. Platform numbers the tools use moved to `playbook/platforms.yaml`, which `make_video.py` and `check_video.py` both read. `make_video.py` aims peaks at −1.5 dBTP, after a render measured −0.9 on the Mac. |
 | 0.7.0 | December 2026 | First brand file, `brands/midesyarncreation.md`: colours from her card's design file with contrast ratios (solid purple panels), Oswald Bold and Atkinson Hyperlegible with their font files and licences in `brands/fonts/`, prices in Oswald (Atkinson has no ₦), a yellow yarn-strand highlight, her logo redrawn as SVG in `brands/assets/`, a footage naming rule, tone, and a Whisper word list with US and UK stitch names. |
-| **0.7.1** | December 2026 | Fixes from the v0.7.0 audit. X limits by upload route: 140 seconds and 512 MB from the web and apps without Premium; the 20-minute and 8 GB figures apply only to API uploads; `check_video.py` reads lengths by route. Outputs are set only in `storyboard.yaml`; the brief points to it. `make_video.py` re-renders pieces made by an older version of itself, and labels contact-sheet stills with their shot id. Design rules mark the frame-sampling and button-area checks as coming in milestone 11. LICENSE excludes brand assets and example stills; the README names the fonts' licence. C2PA metadata removed from the logo SVGs. Brand file: monogram `#000000`; her agreement to her area being named. |
+| 0.7.1 | December 2026 | Fixes from the v0.7.0 audit. X limits by upload route: 140 seconds and 512 MB from the web and apps without Premium; the 20-minute and 8 GB figures apply only to API uploads; `check_video.py` reads lengths by route. Outputs are set only in `storyboard.yaml`; the brief points to it. `make_video.py` re-renders pieces made by an older version of itself, and labels contact-sheet stills with their shot id. Design rules mark the frame-sampling and button-area checks as coming in milestone 11. LICENSE excludes brand assets and example stills; the README names the fonts' licence. C2PA metadata removed from the logo SVGs. Brand file: monogram `#000000`; her agreement to her area being named. |
+| **0.7.2** | December 2026 | Test video 1 defined as a timelapse built from her original clips (making, finished, packing), since no single timelapse recording exists; the recipes table follows it, and speed-ups of 100× or more wait for a long recording. Brand file: her agreement, as parent, to clips of her child. |
 
 ---
 
