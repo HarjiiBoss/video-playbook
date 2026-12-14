@@ -1,0 +1,46 @@
+# Video Playbook
+
+How Claude edits a video the same way every time: brief, storyboard, edit, check, export, publish.
+
+**Author:** Taofeek Salami
+
+---
+
+## What this is
+
+A set of rules, recipes and tools that any Claude chat can be pointed at, so that videos for a brand look and sound consistent from one edit to the next. Edits are made with ffmpeg on a Mac, from a storyboard file that is approved before anything is rendered.
+
+It is run the same way as my [Data Analysis Playbook](https://github.com/HarjiiBoss/analytics-playbook): one playbook file, templates, check tools, a version history and a backlog issue.
+
+## Status
+
+Version 0.1.0: the repository scaffold. Version 1.0 is reached when every recipe has been tested on a real video and written down. The milestones are tracked in issue #1.
+
+## Repository structure
+
+```text
+video-playbook/
+├── README.md
+├── LICENSE
+├── requirements.txt
+├── playbook/
+│   ├── VIDEO_PLAYBOOK.md     the workflow, set-up and version history
+│   ├── DESIGN_RULES.md       what goes on screen, and what never does
+│   └── PLATFORMS.md          sizes, lengths and safe zones per platform
+├── brands/                   one file per brand
+├── styles/                   named edit styles
+├── recipes/                  one file per editing task, tested before it is written
+├── tools/                    new_video.py, make_video.py, check_video.py
+├── templates/                brief, storyboard and publish log templates
+└── examples/                 storyboards and stills from finished videos
+```
+
+## Set-up
+
+See [Set-up](playbook/VIDEO_PLAYBOOK.md#set-up) in the playbook.
+
+## Licence
+
+The code and text in this repository are released under the [MIT License](LICENSE).
+
+Brand assets and example media (stills, logos and anything taken from someone's footage) are not covered by the MIT License. They belong to their owners and appear here only with permission.

@@ -1,0 +1,132 @@
+# Video Playbook
+## How Claude Edits a Video, the Same Way Every Time
+
+**Author:** Taofeek Salami  
+**Current Version:** 0.1.0  
+**First Formalised:** December 2026  
+**Last Updated:** December 2026
+
+---
+
+# Purpose
+
+This playbook is the standard way a video goes from idea to published post when Claude does the editing. Any chat pointed at this repository follows the same stages, the same design rules and the same checks, so a video edited today matches one edited next month.
+
+It covers short social videos and YouTube videos made with ffmpeg on a Mac: cutting and joining clips, resizing for each platform, text and captions, music and loudness, and export.
+
+---
+
+# Version History
+
+| Version | Date | Major Changes |
+|---------|------|---------------|
+| **0.1.0** | December 2026 | Repository scaffold: folder structure, Mac set-up (ffmpeg-full, whisper.cpp, a Homebrew Python venv), where footage lives, the disk rule, licence terms for brand media, and how far a brand file can override the design rules. Stages, recipes, tools and templates are named but not yet written. |
+
+---
+
+# Workflow
+
+Every video goes through six stages, in order.
+
+```text
+Brief → Storyboard (approval gate) → Edit → Check → Export → Publish log
+```
+
+| Stage | What happens |
+|-------|--------------|
+| 1. Brief | What the video is for, which brand, which platform, and the footage available. |
+| 2. Storyboard | A shot-by-shot plan in a YAML file. Nothing is rendered in full until the storyboard is approved. |
+| 3. Edit | `make_video.py` renders the video from the approved storyboard. |
+| 4. Check | `check_video.py` checks the render against the platform and the design rules. |
+| 5. Export | The final file for each platform. |
+| 6. Publish log | Where and when the video was posted, and the licence for any music used. |
+
+Each stage is written out in full as the tools and templates are built (milestone 5).
+
+---
+
+# Set-up
+
+Everything runs on the Mac. Claude can also run renders and checks in its own workspace when files are sent to it, but the Mac is the reference.
+
+## Tools
+
+| Tool | Checked | How it is installed | Why this one |
+|------|---------|---------------------|--------------|
+| ffmpeg-full | 9.1, 14 Dec 2026 | `brew install ffmpeg-full`, then put it on the path (step 1 below) | The standard Homebrew `ffmpeg` has no `drawtext`, `subtitles` or `ass` filters, so it cannot put text on screen or burn in captions. |
+| whisper.cpp (`whisper-cli`) | 14 Dec 2026 | Comes with ffmpeg-full | Speech-to-text that runs on the Mac's graphics chip and fits in 8 GB of RAM. Speech models cannot run in Claude's workspace. |
+| Whisper model `large-v3-turbo-q5_0` | 14 Dec 2026 | Downloaded to `~/models/whisper/` (step 2 below) | The most accurate model that is practical on an 8 GB Mac; about 550 MB. |
+| Python | 3.13.18, Homebrew | `brew install python@3.13` | The repository's `.venv` is built from Homebrew's Python, not Anaconda's, so a conda update cannot break it. |
+
+## First-time set-up
+
+1. Put ffmpeg-full on the path. It is keg-only (Homebrew does not link it, because it is an alternate version of `ffmpeg`):
+   ```bash
+   echo 'export PATH="/opt/homebrew/opt/ffmpeg-full/bin:$PATH"' >> ~/.zshrc
+   source ~/.zshrc
+   ```
+2. Download the Whisper model:
+   ```bash
+   mkdir -p ~/models/whisper
+   curl -L -o ~/models/whisper/ggml-large-v3-turbo-q5_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+   ```
+3. Create the virtual environment from the repository folder:
+   ```bash
+   cd ~/video-playbook
+   /opt/homebrew/bin/python3.13 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
+4. Check that the filters the recipes need are present:
+   ```bash
+   ffmpeg -hide_banner -filters | grep -wE "drawtext|subtitles|ass|loudnorm|ebur128|silencedetect|xfade|whisper"
+   ```
+   All eight should be listed. The tools run this check themselves before rendering.
+
+## Whisper test (14 December 2026)
+
+A 12-second voice memo, transcribed with `large-v3-turbo-q5_0` and `-l en`:
+
+| Said | Transcribed |
+|------|-------------|
+| Taofeek | Taufik |
+| takings | taken |
+| naira | Nair |
+
+Place names (Ilorin) and the figure (240,000) came out right. A transcript is therefore corrected before captions are made from it. Whether a list of names and terms passed to Whisper (`--prompt`) reduces these errors is tested with the captions recipe.
+
+---
+
+# Where Files Live
+
+| Location | Holds |
+|----------|-------|
+| `~/video-playbook` | Rules, recipes, tools, templates, storyboards, small stills and logs |
+| `~/videos/<brand>/<video-slug>/` | Raw footage, working files and renders for one video |
+| `~/models/whisper/` | Whisper models |
+
+Footage, audio and renders never go into the repository. The `.gitignore` blocks video and audio files as a safety net.
+
+## Disk Rule
+
+The Mac has a 256 GB drive. `new_video.py` refuses to start a new video when less than 15 GB is free. Once a video is published and logged, its intermediate files are deleted and its raw footage is moved off the Mac (external drive or cloud).
+
+---
+
+# Brands and the Design Rules
+
+Each brand has a file in `brands/`. The design rules are in `DESIGN_RULES.md`.
+
+A brand file may override the house colour rule (for example, warm colours for a yarn brand). It never overrides the contrast rule: every piece of text meets its contrast ratio, worked out with numbers.
+
+---
+
+# Licences
+
+The code and text are under the MIT License. Brand assets and example media are not: they belong to their owners. A still taken from someone's footage goes into `examples/` only with their agreement.
+
+---
+
+# Recipes
+
+`recipes/README.md` lists every recipe and its status. A recipe is written down only after it has worked on a real video.
