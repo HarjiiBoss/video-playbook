@@ -2,7 +2,7 @@
 ## How Claude Edits a Video, the Same Way Every Time
 
 **Author:** Taofeek Salami  
-**Current Version:** 0.1.1  
+**Current Version:** 0.2.0  
 **First Formalised:** December 2026  
 **Last Updated:** December 2026
 
@@ -21,7 +21,8 @@ It covers short social videos and YouTube videos made with ffmpeg on a Mac: cutt
 | Version | Date | Major Changes |
 |---------|------|---------------|
 | 0.1.0 | December 2026 | Repository scaffold: folder structure, Mac set-up (ffmpeg-full, whisper.cpp, a Homebrew Python venv), where footage lives, the disk rule, licence terms for brand media, and how far a brand file can override the design rules. Stages, recipes, tools and templates are named but not yet written. |
-| **0.1.1** | December 2026 | Set-up checked from a fresh terminal, and the check commands added with their expected results (Checking the Set-up). PyYAML pinned to 6.0.4. |
+| 0.1.1 | December 2026 | Set-up checked from a fresh terminal, and the check commands added with their expected results (Checking the Set-up). PyYAML pinned to 6.0.4. |
+| **0.2.0** | December 2026 | Design rules for video (`DESIGN_RULES.md`): words per text card, caption limits from the Netflix English guide, type sizes, contrast worked out against a scrim's worst case, a 60 px margin plus platform areas, banned faces and font files kept in the repo, graphics motion, opening frame, one highlight per brand, tells to remove, and a check before export. |
 
 ---
 

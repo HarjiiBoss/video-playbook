@@ -14,7 +14,7 @@ It is run the same way as my [Data Analysis Playbook](https://github.com/HarjiiB
 
 ## Status
 
-Version 0.1.1: the repository scaffold, with the Mac set-up checked. Version 1.0 is reached when every recipe has been tested on a real video and written down. The milestones are tracked in the Backlog issue.
+Version 0.2.0: the repository scaffold, the Mac set-up checked, and the design rules for video. Version 1.0 is reached when every recipe has been tested on a real video and written down. The milestones are tracked in the Backlog issue.
 
 ## Repository structure
 
