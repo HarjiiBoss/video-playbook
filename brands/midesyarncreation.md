@@ -57,11 +57,15 @@ Redrawn as vectors from her card's design file, keeping its shapes and colours, 
 | `logo-white.svg` | All white; on purple panels |
 | `monogram-black.svg`, `monogram-white.svg` | The MYC monogram alone, for small spaces |
 
+Each SVG has a PNG copy, 1080 px wide, rendered from it; the tools use the PNGs. If the logo changes, both are made again.
+
+The colours, font files and logo files the tools use are in `brands/midesyarncreation.yaml`, which must match this file.
+
 The logo is hers. Like all brand assets, it is not covered by the repository's MIT License.
 
 ## Contact Details
 
-Only her TikTok handle is kept here. Her phone number and address appear in a video only when its brief asks for them.
+**Orders:** by DM on WhatsApp, 07038427690, the number printed on her card. She has agreed to it being shown in videos and in this public file. Her TikTok handle, @midesyarncreation, goes with it on closing cards.
 
 ## Footage
 
