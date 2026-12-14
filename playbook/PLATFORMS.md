@@ -65,18 +65,29 @@ TikTok publishes no loudness target; −14 LUFS is the figure most often given f
 
 Platforms place their own buttons, captions and names over the video. Text and logos stay out of these areas as well as the 60 px margin in `DESIGN_RULES.md`.
 
-Published figures disagree by up to 340 px, so the areas are **measured from screenshots** on the phones the videos are watched on: a TikTok video playing on an Android phone, and a YouTube Short. Each measurement goes in the table with its date and phone model.
+Published figures disagree by up to 340 px, so the areas are **measured from screenshots** on the phones the videos are watched on, then scaled to a 1080 × 1920 frame. Positions read from a screenshot can be off by about 10 px, so each figure is rounded up to the next 10 px and given 20 px more.
 
-| Platform | Top | Bottom | Left | Right | Phone | Measured |
-|----------|-----|--------|------|-------|-------|----------|
-| TikTok | | | | | | Not yet |
-| YouTube Shorts | | | | | | Not yet |
+### Measured
 
-Until a platform is measured, `check_video.py` uses the largest published figure for each side (px on 1080 × 1920):
+| Platform | Phone | Measured | Top | Bottom | Left | Right |
+|----------|-------|----------|-----|--------|------|-------|
+| TikTok | Tecno Camon 50 Pro | 14 Dec 2026 | 239 | 381 | 36 cut off | 171, from 824 down |
+| YouTube Shorts | Tecno Pouvoir 4 Pro | 14 Dec 2026 | 0 | 114 | 46 (bottom area only) | 149, from 978 down |
 
-| Top | Bottom | Left | Right |
-|-----|--------|------|-------|
-| 240 | 660 | 120 | 150 |
+**TikTok** fills this phone's screen, which is taller than 9:16, by cutting about 36 px off each side of the video. The top area holds the tabs and the "Explore topics" search bar; the bottom holds the title, caption, sound line and search strip; the right column holds the avatar, like, comment, save and share buttons.
+
+**YouTube Shorts** shows the whole 9:16 frame on this phone. The Shorts title bar and caption line sit outside the video. The bottom area holds the channel name and Subscribe button; the right column holds like, comment, save, share and remix. The Google Lens button that appears when a Short is paused is not counted.
+
+### Used by `check_video.py`
+
+| Platform | Top | Bottom | Left | Right |
+|----------|-----|--------|------|-------|
+| TikTok | 260 | 410 | 60 | 200, from 800 px down |
+| YouTube Shorts | 60 | 140 | 60 | 170, from 960 px down |
+
+Where the measured figure is smaller than the 60 px design-rule margin, the margin is used. A 9:16 video going to both platforms takes the larger figure on each side.
+
+Measure again when a platform redesigns its app, or for a new phone the audience uses, and add a row.
 
 Published figures compared on 14 December 2026:
 
