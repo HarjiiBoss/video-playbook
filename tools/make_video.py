@@ -29,6 +29,7 @@ from pathlib import Path
 import yaml
 
 from common import REPO, check_ffmpeg, fail, load_platforms
+import colour
 import text_cards
 
 # Platform numbers come from playbook/platforms.yaml (decision C2).
@@ -62,6 +63,13 @@ CARD_FADE = 0.25
 # A card with motion: slide-up also rises this far while it fades in (rule 7: 54 px or less).
 SLIDE_PX = 54
 
+# Stabilisation (EDITING_CRAFT.md section 5, decision S1): the correction may move the
+# picture at most 5% of its height each way, and a fixed 10% zoom hides the edges, so the
+# crop can never pass the 10% cap.
+STAB_SHAKINESS = 5
+STAB_SMOOTHING = 15      # frames either side: about half a second at 30 fps
+STAB_ZOOM_PCT = 10
+
 # Transitions (EDITING_CRAFT.md section 3). A crossfade overlaps the two shots, so it
 # shortens the video by its own length; a dip fades out to the brand colour and back in,
 # half in each shot, so the length is unchanged.
@@ -93,12 +101,14 @@ def probe(path: Path) -> dict:
     """Read a clip's duration and average frame rate with ffprobe."""
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v:0",
-         "-show_entries", "stream=avg_frame_rate:format=duration", "-of", "json", str(path)],
+         "-show_entries", "stream=avg_frame_rate,width,height:format=duration", "-of", "json", str(path)],
         capture_output=True, text=True, check=True,
     ).stdout
     info = json.loads(out)
     num, den = info["streams"][0]["avg_frame_rate"].split("/")
-    return {"duration": float(info["format"]["duration"]), "fps": float(num) / float(den)}
+    st = info["streams"][0]
+    return {"duration": float(info["format"]["duration"]), "fps": float(num) / float(den),
+            "short_side": min(int(st["width"]), int(st["height"]))}
 
 
 def has_audio(path: Path) -> bool:
@@ -186,6 +196,16 @@ def load(folder: Path) -> dict:
     for s in shots:
         s["_dip_in"] = s["_trans_s"] / 2 if s["_trans"] == "dip" else 0
 
+    # Colour (decisions C1, C2): a reference clip for matching, and the brand look.
+    ref_id = sb.get("match_to")
+    for s in shots:
+        r = s.get("match_to", ref_id)
+        if r is not None and r not in clips:
+            fail(f"shot {s['id']}: match_to {r!r} is not in footage.")
+        s["_match_to"] = r
+    if sb.get("look") not in (None, "brand"):
+        fail("look must be brand, or left out.")
+
     if sb.get("cover"):
         print("Note: the cover is not exported yet (covers recipe, milestones 7 and 10).")
     if (sb.get("audio") or {}).get("music"):
@@ -217,6 +237,47 @@ def check_card(s: dict, where: str) -> None:
         fail(f"{where}: {words} words on one card; design rule 1 allows 12.")
     if s["_card"][1] - s["_card"][0] < need - 0.01:
         fail(f"{where}: {words} words need at least {need:.1f} s on screen (design rule 1).")
+
+
+def prepare_colour(sb: dict, work: Path) -> None:
+    """Measure each shot's neutral colours and work out its capped correction (C1).
+
+    Measurements are saved in out/work/colour.json, keyed by clip, size, date and range,
+    so a re-render does not measure again.
+    """
+    cache_file = work / "colour.json"
+    cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
+
+    def measured(clip_id, start, end):
+        c = sb["_clips"][clip_id]
+        st = c["path"].stat()
+        k = f"{c['path'].name}|{st.st_size}|{st.st_mtime}|{start:.3f}|{end:.3f}"
+        if k not in cache:
+            cache[k] = colour.neutral_stats(c["path"], start, end)
+        return cache[k]
+
+    printed = False
+    for s in sb["shots"]:
+        r = s.get("_match_to")
+        if r is None:
+            s["_colour"] = None
+            continue
+        ref = measured(r, 0, sb["_clips"][r]["duration"])
+        cur = measured(s["clip"], s["_in"], s["_out"])
+        if not ref or not cur:
+            print(f"  {s['id']}: no neutral areas found; colour left as shot")
+            s["_colour"] = None
+            continue
+        s["_colour"] = colour.correction(cur, ref)
+        if not printed:
+            print(f"Colour match to {r} (neutral areas: Y {ref['y']:.1f}, U {ref['u']:.1f}, "
+                  f"V {ref['v']:.1f}):")
+            printed = True
+        c = s["_colour"]
+        capped = " (capped)" if abs(c["dy"]) >= colour.MAX_Y_SHIFT or \
+            max(abs(c["du"]), abs(c["dv"])) >= colour.MAX_UV_SHIFT else ""
+        print(f"  {s['id']}: brightness {c['dy']:+.1f}, U {c['du']:+.1f}, V {c['dv']:+.1f}{capped}")
+    cache_file.write_text(json.dumps(cache, indent=1))
 
 
 def total_length(sb: dict) -> float:
@@ -276,11 +337,17 @@ def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path
     # The piece's name is a fingerprint of everything that shapes it, including this
     # tool's own version, so an unchanged shot is not rendered again (decision R1).
     card = s.get("_card")
+    look = None
+    if sb.get("look") == "brand":
+        look = text_cards.load_brand(sb["video"]["brand"]).get("look")
+        if not look:
+            fail("look: brand, but the brand's YAML file has no look.")
     brand_file = REPO / "brands" / f"{sb['video']['brand']}.yaml"
     key = json.dumps([s["clip"], s["_in"], s["_out"], s["_speed"], s["_focus"], keep_sound,
                       w, h, fps, mode, TOOL_HASH, clip["path"].stat().st_size,
                       clip["path"].stat().st_mtime, s.get("text"), s.get("logo"),
                       s.get("logo_position"), s.get("_dip_in"), s.get("_dip_out"), platforms,
+                      s.get("_colour"), look, bool(s.get("stabilise")),
                       brand_file.read_text() if card and brand_file.exists() else None],
                      sort_keys=True, default=str)
     piece = work / f"{s['id']}-{hashlib.sha1(key.encode()).hexdigest()[:10]}.mkv"
@@ -293,17 +360,33 @@ def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path
     #   fps      makes the frame rate steady
     #   scale    grows the picture until it covers the frame (decision R2: fill)
     #   crop     cuts the excess; focus 0 keeps the left/top edge, 1 the right/bottom
-    vf = (f"setpts=(PTS-STARTPTS)/{s['_speed']},fps={fps},"
+    # Order matters: stabilise on the original frames (before any speed change), then
+    # colour, then speed, frame rate and framing.
+    pre = ""
+    if s.get("stabilise"):
+        trf = work / f"{piece.stem}.trf"
+        # Pass 1 measures the shake into a file; pass 2 (below) corrects it.
+        run(["ffmpeg", "-y", "-v", "error", "-ss", f"{s['_in']:.3f}", "-to", f"{s['_out']:.3f}",
+             "-i", str(clip["path"]), "-vf",
+             f"vidstabdetect=shakiness={STAB_SHAKINESS}:result='{trf}'", "-f", "null", "-"])
+        maxshift = round(clip["short_side"] * STAB_ZOOM_PCT / 200)
+        pre += (f"vidstabtransform=input='{trf}':smoothing={STAB_SMOOTHING}:optzoom=0:"
+                f"zoom={STAB_ZOOM_PCT}:maxshift={maxshift},")
+    if s.get("_colour"):
+        pre += colour.match_filter(s["_colour"]) + ","
+    if look:
+        pre += colour.look_filter(look) + ","
+    vf = (pre + f"setpts=(PTS-STARTPTS)/{s['_speed']},fps={fps},"
           f"scale={w}:{h}:force_original_aspect_ratio=increase,"
           f"crop={w}:{h}:(iw-{w})*{s['_focus']}:(ih-{h})*{s['_focus']},"
           f"setsar=1,format=yuv420p")
     # A dip to the brand colour: this shot fades in from it, or out to it at its end.
     if s.get("_dip_in") or s.get("_dip_out"):
-        colour = "0x" + text_cards.load_brand(sb["video"]["brand"])["colours"]["panel"].lstrip("#")
+        dip_colour = "0x" + text_cards.load_brand(sb["video"]["brand"])["colours"]["panel"].lstrip("#")
         if s["_dip_in"]:
-            vf += f",fade=t=in:st=0:d={s['_dip_in']:.3f}:color={colour}"
+            vf += f",fade=t=in:st=0:d={s['_dip_in']:.3f}:color={dip_colour}"
         if s["_dip_out"]:
-            vf += f",fade=t=out:st={length - s['_dip_out']:.3f}:d={s['_dip_out']:.3f}:color={colour}"
+            vf += f",fade=t=out:st={length - s['_dip_out']:.3f}:d={s['_dip_out']:.3f}:color={dip_colour}"
 
     cmd = ["ffmpeg", "-y", "-v", "error",
            # -ss and -to before -i: seek in the input; ffmpeg still cuts on the exact frame.
@@ -480,6 +563,7 @@ def main() -> None:
     out = folder / "out"
     work = out / "work"
     work.mkdir(parents=True, exist_ok=True)
+    prepare_colour(sb, work)
 
     print(f"{slug}: {'FULL RENDER' if final else 'DRAFT'}, {len(sb['shots'])} shots, "
           f"{total:.2f} s, {fps} fps")

@@ -13,3 +13,7 @@ fonts:                   # paths from the repository root
 logo:
   white: brands/assets/midesyarncreation/logo-white.png
   colour: brands/assets/midesyarncreation/logo-colour.png
+
+look:                    # the brand's light finishing grade, after colour matching (decision C2)
+  contrast: 1.05
+  saturation: 1.05       # never above 1.10: the yarn's real colour must stay true

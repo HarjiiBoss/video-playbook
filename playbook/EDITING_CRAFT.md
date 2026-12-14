@@ -58,12 +58,12 @@ Hard cuts stay the default. A transition is a choice with a reason, not decorati
 |--------|------|------------|
 | Speed ramp | Ease into and out of a speed-up over 0.3–0.8 s instead of jumping, so a timelapse starts and ends smoothly | `speed_ramp: {in: 0.5, out: 0.5}` (seconds of easing) |
 | Punch-in | A 1.10–1.25× zoom on a key moment, held at least 1 s. At most one per 15 seconds, never on two cuts in a row | `punch_in: {at: "00:01.200", scale: 1.15, hold: 1.0}` |
-| Stabilisation | Handheld shots that shake; the crop this adds stays under 10% | `stabilise: true` |
+| Stabilisation | Handheld shots that shake, never shots where the camera moves on purpose. Done on the original frames, before any speed change. The correction may move the picture at most 5% of its height each way, and a fixed 10% zoom hides the edges, so the crop never passes 10% | `stabilise: true` |
 
 ## 6. Colour
 
-1. **Match first.** Shots from different rooms and times are brought to the same exposure and white balance, so a cut does not jump in colour. `match_to: <clip id>` names the reference clip.
-2. **Then the brand look.** One gentle grade per brand, the same in every video, applied after matching. `look: brand` at the video level; the grade lives in the brand's files.
+1. **Match first.** Shots from different rooms and times are brought to the same exposure and white balance, so a cut does not jump in colour. `match_to: <clip id>` names the reference clip, for the whole video or for one shot. Only neutral areas are measured (near-white and grey pixels, not in shadow), so a product's own colour is never counted as a colour cast. The change is capped at ±25 brightness points and ±6 white-balance points (0–255 scale).
+2. **Then the brand look.** One gentle grade per brand, the same in every video, applied after matching. `look: brand` at the video level; the grade lives in the brand's YAML file. Saturation is never raised above 1.10.
 3. Never so strong that the product's real colour changes: a buyer must get the colour they saw.
 
 ## 7. Sound

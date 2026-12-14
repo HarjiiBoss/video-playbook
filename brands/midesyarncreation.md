@@ -30,6 +30,10 @@ Taken from her card's design file (a WhatsApp copy, 14 December 2026), so each v
 
 **Yellow marks one thing per text card:** the highlighted word or a price, never both.
 
+## Look
+
+After colour matching, a light, neutral finish: contrast ×1.05 and saturation ×1.05, with no colour tint, so the yarn's real colour stays true. Her purple stays in the panels, logo and dips, not in the footage.
+
 ## Type
 
 | Use | Face | Why |

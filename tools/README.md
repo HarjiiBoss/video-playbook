@@ -1,6 +1,6 @@
 # Tools
 
-Built in milestone 5 and completed in milestone 11. All three run from the repository's `.venv` and check that ffmpeg has the filters the recipes need before they start. `common.py` holds what they share: the ffmpeg filter check, the free-space check, the paths, and reading `playbook/platforms.yaml`. `text_cards.py` draws text cards for `make_video.py`.
+Built in milestone 5 and completed in milestone 11. All three run from the repository's `.venv` and check that ffmpeg has the filters the recipes need before they start. `common.py` holds what they share: the ffmpeg filter check, the free-space check, the paths, and reading `playbook/platforms.yaml`. `text_cards.py` draws text cards and `colour.py` measures and matches colour, both for `make_video.py`.
 
 | Tool | What it does |
 |------|-----------------|

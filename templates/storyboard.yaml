@@ -43,8 +43,8 @@ shots:
     # on_beat: true          # start on the nearest music beat (7)
     # speed_ramp: {in: 0.5, out: 0.5}                    # ease into and out of the speed (7)
     # punch_in: {at: "00:01.200", scale: 1.15, hold: 1.0} # (7)
-    # stabilise: true        # (7)
-    # match_to: c1           # colour-match to this clip (7)
+    # stabilise: true        # steady a handheld shot before any speed change
+    # match_to: c1           # this shot only: colour-match to another clip
     # text:
     #   - words: ""
     #     start: "00:00.200"
@@ -64,7 +64,8 @@ audio:
   fade_in: 0
   fade_out: 0
 
-# look: brand                # colour match, then the brand's grade (7)
+# match_to: c1               # colour-match every shot's whites to this clip
+# look: brand                # then the brand's grade from its YAML file
 # captions: sentence         # sentence | word (10)
 
 overrides: []                # from the brief: one entry per rule and place
