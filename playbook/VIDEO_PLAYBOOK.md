@@ -2,7 +2,7 @@
 ## How Claude Edits a Video, the Same Way Every Time
 
 **Author:** Taofeek Salami  
-**Current Version:** 0.3.1  
+**Current Version:** 0.4.0  
 **First Formalised:** December 2026  
 **Last Updated:** December 2026
 
@@ -24,7 +24,8 @@ It covers short social videos and YouTube videos made with ffmpeg on a Mac: cutt
 | 0.1.1 | December 2026 | Set-up checked from a fresh terminal, and the check commands added with their expected results (Checking the Set-up). PyYAML pinned to 6.0.4. |
 | 0.2.0 | December 2026 | Design rules for video (`DESIGN_RULES.md`): words per text card, caption limits from the Netflix English guide, type sizes, contrast worked out against a scrim's worst case, a 60 px margin plus platform areas, banned faces and font files kept in the repo, graphics motion, opening frame, one highlight per brand, tells to remove, and a check before export. |
 | 0.3.0 | December 2026 | Platform figures (`PLATFORMS.md`), checked 14 December 2026 with sources: one master per ratio at 1080 px on the short side, H.264 and AAC-LC at the recorded frame rate, −14 LUFS and −1 dBTP, length and file-size limits by upload route, bitrate guidance, and 9:16 button areas to be measured from phone screenshots, with the largest published figures used until then. |
-| **0.3.1** | December 2026 | 9:16 button areas measured from screenshots (TikTok on a Tecno Camon 50 Pro, YouTube Shorts on a Tecno Pouvoir 4 Pro) and the figures `check_video.py` uses, rounded up with 20 px for error, replacing the largest published figures. Design rules: anything that has to be seen stays 60 px from the side edges, because TikTok cuts about 36 px off each side on tall screens. |
+| 0.3.1 | December 2026 | 9:16 button areas measured from screenshots (TikTok on a Tecno Camon 50 Pro, YouTube Shorts on a Tecno Pouvoir 4 Pro) and the figures `check_video.py` uses, rounded up with 20 px for error, replacing the largest published figures. Design rules: anything that has to be seen stays 60 px from the side edges, because TikTok cuts about 36 px off each side on tall screens. |
+| **0.4.0** | December 2026 | Video folders: briefs, storyboards and publish logs kept with the footage in `~/videos/<brand>/<slug>/`, named `YYYY-MM-DD-short-name`; times written as `MM:SS.mmm`; the approval gate (drafts get a contact sheet and a 540p preview only). Templates for `brief.md`, `storyboard.yaml` and `publish.yaml`, and `tools/new_video.py`. Covers and thumbnails added as a v1.0 recipe. |
 
 ---
 
@@ -39,13 +40,43 @@ Brief → Storyboard (approval gate) → Edit → Check → Export → Publish l
 | Stage | What happens |
 |-------|--------------|
 | 1. Brief | What the video is for, which brand, which platform and upload route (for example, TikTok from the Android app), and the footage available. |
-| 2. Storyboard | A shot-by-shot plan in a YAML file. Nothing is rendered in full until the storyboard is approved. |
+| 2. Storyboard | A shot-by-shot plan in `storyboard.yaml`. Nothing is rendered in full until the storyboard is approved (see The Approval Gate). |
 | 3. Edit | `make_video.py` renders the video from the approved storyboard. |
 | 4. Check | `check_video.py` checks the render against the platform and the design rules. |
 | 5. Export | The final file for each platform. |
-| 6. Publish log | Where and when the video was posted, and the licence for any music used. |
+| 6. Publish log | Where and when the video was posted, and the licence for any music used, in `publish.yaml`. |
 
-Each stage is written out in full as the tools and templates are built (milestone 5).
+Each stage is written out in full as the tools are built.
+
+## Starting a Video
+
+From `~/video-playbook`, with the `.venv` active:
+
+```bash
+python tools/new_video.py --brand <brand> --name "<short name>" --date <posting day> --dry-run
+python tools/new_video.py --brand <brand> --name "<short name>" --date <posting day>
+```
+
+The brand must have a file in `brands/`. The tool refuses to start when less than 15 GB is free (Disk Rule) or when ffmpeg lacks a filter the recipes need.
+
+## Video Folders
+
+Each video has one folder, `~/videos/<brand>/<slug>/`. The slug is the planned posting day and a short name, `YYYY-MM-DD-short-name` (for example `2026-12-20-blanket-timelapse`), so folders sort in posting order.
+
+| Item | Holds |
+|------|-------|
+| `brief.md` | A block of fields (brand, outputs, upload route, deadline), then what the video is for, in words |
+| `storyboard.yaml` | The shot-by-shot plan and the approval status |
+| `publish.yaml` | Post links and dates, and the music's title, source and licence |
+| `raw/` | The footage, as it came off the phone |
+| `out/` | Drafts and renders |
+
+Times in a storyboard are written `MM:SS.mmm` (for example `"39:55.000"`), as QuickTime shows them when scrubbing a clip; `HH:MM:SS.mmm` for clips over an hour.
+
+## The Approval Gate
+
+While `approval.status` is `draft`, `make_video.py` makes only a contact sheet (one still per shot, with its text placed) and a 540p preview with `DRAFT` in its file name. It renders in full only when `approval.status` is `approved` and `approval.approved_on` holds the date.
+
 
 ---
 
@@ -135,15 +166,15 @@ Place names (Ilorin) and the figure (240,000) came out right. A transcript is th
 
 | Location | Holds |
 |----------|-------|
-| `~/video-playbook` | Rules, recipes, tools, templates, storyboards, small stills and logs |
-| `~/videos/<brand>/<video-slug>/` | Raw footage, working files and renders for one video |
+| `~/video-playbook` | Rules, recipes, tools, templates, and finished examples (`examples/`) |
+| `~/videos/<brand>/<slug>/` | One video: its brief, storyboard and publish log, footage and renders (see Video Folders) |
 | `~/models/whisper/` | Whisper models |
 
-Footage, audio and renders never go into the repository. The `.gitignore` blocks video and audio files as a safety net.
+Briefs, storyboards and publish logs stay private with the footage until the video is published. A finished video's storyboard and a few stills are copied into `examples/` only with its owner's agreement. Footage, audio and renders never go into the repository; the `.gitignore` blocks video and audio files as a safety net.
 
 ## Disk Rule
 
-The Mac has a 256 GB drive. `new_video.py` refuses to start a new video when less than 15 GB is free. Once a video is published and logged, its intermediate files are deleted and its raw footage is moved off the Mac (external drive or cloud).
+The Mac has a 256 GB drive. `new_video.py` refuses to start a new video when less than 15 GB is free. Once a video is published and logged, its intermediate files are deleted and its raw footage is moved off the Mac (external drive or cloud). Its brief, storyboard and publish log stay.
 
 ---
 

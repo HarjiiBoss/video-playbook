@@ -14,3 +14,4 @@ One file per editing task. A recipe is written only after it has worked on a rea
 | Stills-to-video slideshow | `slideshow.md` | Slideshow of sister's finished pieces, from her photos | Not tested |
 | Music, fades and loudness | `music-loudness.md` | Sister's timelapse | Not tested |
 | Compression | `compression.md` | Sister's timelapse | Not tested |
+| Covers and thumbnails | `covers.md` | TikTok cover on the timelapse; YouTube thumbnail (1280 × 720) on the first business video | Not tested |

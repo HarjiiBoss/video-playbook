@@ -1,0 +1,13 @@
+# Publish log: {{slug}}
+# Filled in after posting. check_video.py reads the music section.
+
+posts:
+  - platform:
+    url:
+    posted_on:               # YYYY-MM-DD
+
+music:                       # null if the video has no music
+  title:
+  source:                    # where it came from, for example a platform's music library
+  licence:                   # the licence or terms it is used under
+  proof:                     # link or file that shows the licence
