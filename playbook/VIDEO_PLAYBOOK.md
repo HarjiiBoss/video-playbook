@@ -2,7 +2,7 @@
 ## How Claude Edits a Video, the Same Way Every Time
 
 **Author:** Taofeek Salami  
-**Current Version:** 0.6.0  
+**Current Version:** 0.7.0  
 **First Formalised:** December 2026  
 **Last Updated:** December 2026
 
@@ -27,7 +27,8 @@ It covers short social videos and YouTube videos made with ffmpeg on a Mac: cutt
 | 0.3.1 | December 2026 | 9:16 button areas measured from screenshots (TikTok on a Tecno Camon 50 Pro, YouTube Shorts on a Tecno Pouvoir 4 Pro) and the figures `check_video.py` uses, rounded up with 20 px for error, replacing the largest published figures. Design rules: anything that has to be seen stays 60 px from the side edges, because TikTok cuts about 36 px off each side on tall screens. |
 | 0.4.0 | December 2026 | Video folders: briefs, storyboards and publish logs kept with the footage in `~/videos/<brand>/<slug>/`, named `YYYY-MM-DD-short-name`; times written as `MM:SS.mmm`; the approval gate (drafts get a contact sheet and a 540p preview only). Templates for `brief.md`, `storyboard.yaml` and `publish.yaml`, and `tools/new_video.py`. Covers and thumbnails added as a v1.0 recipe. |
 | 0.5.0 | December 2026 | `tools/make_video.py`, first version: reads and checks the storyboard, renders each shot to a reusable piece (cut, speed, fill and crop with `focus`, one steady frame rate), joins the pieces, fades the sound and sets −14 LUFS; drafts get a 540p preview and a contact sheet until the storyboard is approved. Tested on two phone clips (one upright with a rotation tag, one sideways sped up 8×). |
-| **0.6.0** | December 2026 | `tools/check_video.py`: frame size, length (against the storyboard and the platform), file size by upload route and loudness, with a PASS/WARN/FAIL report saved beside each file; drafts get the length and loudness checks only. Platform numbers the tools use moved to `playbook/platforms.yaml`, which `make_video.py` and `check_video.py` both read. `make_video.py` aims peaks at −1.5 dBTP, after a render measured −0.9 on the Mac. |
+| 0.6.0 | December 2026 | `tools/check_video.py`: frame size, length (against the storyboard and the platform), file size by upload route and loudness, with a PASS/WARN/FAIL report saved beside each file; drafts get the length and loudness checks only. Platform numbers the tools use moved to `playbook/platforms.yaml`, which `make_video.py` and `check_video.py` both read. `make_video.py` aims peaks at −1.5 dBTP, after a render measured −0.9 on the Mac. |
+| **0.7.0** | December 2026 | First brand file, `brands/midesyarncreation.md`: colours from her card's design file with contrast ratios (solid purple panels), Oswald Bold and Atkinson Hyperlegible with their font files and licences in `brands/fonts/`, prices in Oswald (Atkinson has no ₦), a yellow yarn-strand highlight, her logo redrawn as SVG in `brands/assets/`, a footage naming rule, tone, and a Whisper word list with US and UK stitch names. |
 
 ---
 
