@@ -10,7 +10,8 @@ Layout (decision R7, from DESIGN_RULES.md and PLATFORMS.md):
   - its width stops short of the right-hand button column, and long lines wrap
   - first line in the headline face at 72 px; further lines in the body face at 52 px
   - 40 px padding; an optional highlight strand under one word, in the accent colour
-  - an optional logo on its own panel above the text card
+  - position: lower (default), upper (just below the top button area) or centre
+  - an optional logo on its own panel: top-left (default), top-right, or above-card
 """
 
 import math
@@ -51,11 +52,17 @@ def areas(platforms: list, ratio: str) -> dict:
     wins (PLATFORMS.md). Elsewhere, and never less than, the design-rule margin.
     """
     out = {k: MARGIN for k in ("top", "bottom", "left", "right")}
+    out["right_from_y"] = 0          # the right-hand area starts this far down
     if ratio == "9:16":
+        froms = []
         for p in platforms:
             a = load_platforms()["platforms"][p].get("button_areas") or {}
-            for k in out:
+            for k in ("top", "bottom", "left", "right"):
                 out[k] = max(out[k], a.get(k, 0))
+            if "right_from_y" in a:
+                froms.append(a["right_from_y"])
+        # The highest starting point of any platform's right-hand buttons wins.
+        out["right_from_y"] = min(froms) if froms else 0
     return out
 
 
@@ -73,8 +80,8 @@ def wrap(draw, text: str, font, max_w: int) -> list:
     return lines
 
 
-def draw_card(items: list, logo: str, brand_name: str, platforms: list, ratio: str,
-              size: tuple) -> Image.Image:
+def draw_card(items: list, logo: str, logo_pos: str, brand_name: str, platforms: list,
+              ratio: str, size: tuple) -> Image.Image:
     """Return an RGBA image of the full frame, transparent except for the card."""
     brand = load_brand(brand_name)
     w_out, h_out = size
@@ -104,24 +111,57 @@ def draw_card(items: list, logo: str, brand_name: str, platforms: list, ratio: s
     text_h = sum(heights) + LINE_GAP * (len(rows) - 1)
     text_w = max(d.textlength(t, font=f) for t, f, _ in rows)
     has_strand = any(h for _, _, h in rows)
+    card_h = text_h + 2 * PAD + (18 if has_strand else 0)
     x0 = a["left"]
-    y1 = H - a["bottom"]                                  # panel bottom edge
-    y0 = y1 - (text_h + 2 * PAD + (18 if has_strand else 0))
     x1 = x0 + text_w + 2 * PAD
 
-    # Logo panel above the card, if asked for.
+    # The logo on its own panel (decision L2: top left by default).
+    logo_box = None
     if logo:
         logo_img = Image.open(REPO / brand["logo"][logo]).convert("RGBA")
         logo_img = logo_img.resize((LOGO_W, round(logo_img.height * LOGO_W / logo_img.width)))
-        ly1 = y0 - GAP
-        ly0 = ly1 - logo_img.height - 2 * 24
-        if ly0 < a["top"]:
-            fail("the logo and text card do not fit between the top and bottom button areas.")
-        d.rectangle((x0, ly0, x0 + LOGO_W + 2 * 24, ly1), fill=panel)
-        img.alpha_composite(logo_img, (x0 + 24, ly0 + 24))
+        lw, lh = LOGO_W + 2 * 24, logo_img.height + 2 * 24
+        where = logo_pos or "top-left"
+        if where == "top-left":
+            logo_box = (a["left"], a["top"], a["left"] + lw, a["top"] + lh)
+        elif where == "top-right":
+            # Clear of the right-hand buttons only if it ends above where they start.
+            right = MARGIN if a["top"] + lh <= a["right_from_y"] else a["right"]
+            logo_box = (W - right - lw, a["top"], W - right, a["top"] + lh)
+        elif where != "above-card":
+            fail(f"logo_position must be top-left, top-right or above-card, got {where!r}.")
 
-    if y0 < a["top"]:
-        fail("the text card is taller than the space between the button areas; use fewer words.")
+    # Where the card sits (EDITING_CRAFT.md and decision R7).
+    position = (items[0].get("position") or "lower") if items else "lower"
+    if position == "lower":
+        y1 = H - a["bottom"]
+        y0 = y1 - card_h
+    elif position == "upper":
+        y0 = (logo_box[3] + GAP) if logo_box else a["top"]
+        y1 = y0 + card_h
+    elif position == "centre":
+        y0 = round((H - card_h) / 2)
+        y1 = y0 + card_h
+    else:
+        fail(f"text position must be lower, upper or centre, got {position!r}.")
+
+    if logo and (logo_pos or "top-left") == "above-card":
+        lw, lh = LOGO_W + 2 * 24, logo_img.height + 2 * 24
+        logo_box = (x0, y0 - GAP - lh, x0 + lw, y0 - GAP)
+
+    if y0 < a["top"] or y1 > H - a["bottom"]:
+        fail("the text card does not fit between the top and bottom button areas; use fewer words.")
+    if logo_box and logo_box[1] < a["top"]:
+        fail("the logo does not fit below the top button area.")
+    if logo_box and not (logo_box[3] + GAP <= y0 or logo_box[1] >= y1 + GAP):
+        fail("the logo and the text card overlap; choose another position for one of them.")
+    # The card must stay left of the right-hand buttons wherever they reach.
+    if y1 > a["right_from_y"] and x1 > W - a["right"]:
+        fail("the text card runs under the right-hand buttons; use fewer words.")
+
+    if logo_box:
+        d.rectangle(logo_box, fill=panel)
+        img.alpha_composite(logo_img, (logo_box[0] + 24, logo_box[1] + 24))
     d.rectangle((x0, y0, x1, y1), fill=panel)
 
     y = y0 + PAD
@@ -144,5 +184,6 @@ def draw_card(items: list, logo: str, brand_name: str, platforms: list, ratio: s
 
 def card_png(shot: dict, brand: str, platforms: list, ratio: str, size: tuple, out: Path) -> Path:
     """Write the shot's card to `out` and return it."""
-    draw_card(shot.get("text") or [], shot.get("logo"), brand, platforms, ratio, size).save(out)
+    draw_card(shot.get("text") or [], shot.get("logo"), shot.get("logo_position"),
+              brand, platforms, ratio, size).save(out)
     return out

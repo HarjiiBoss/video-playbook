@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 from common import check_ffmpeg, load_platforms
-from make_video import load, approved
+from make_video import load, approved, total_length
 
 PLATFORMS = load_platforms()
 VERTICAL = {"9:16", "1:1", "4:5"}  # YouTube treats square and taller uploads of 3 minutes or less as Shorts
@@ -107,7 +107,7 @@ def check(path: Path, output: dict, total: float, draft: bool) -> list:
     # Loudness (decision C1).
     L = PLATFORMS["loudness"]
     m = loudness(path)
-    if m["i"] is None or m["i"] < -70:
+    if m["i"] is None or m["i"] <= -70:   # ebur128 reports -70 LUFS for silence
         res.append(("WARN", "loudness", "no sound measured"))
     else:
         lo, hi = L["integrated_lufs"] - L["tolerance_lu"], L["integrated_lufs"] + L["tolerance_lu"]
@@ -128,7 +128,7 @@ def main() -> None:
     check_ffmpeg()
     sb = load(folder)
     slug = folder.name
-    total = sum((s["_out"] - s["_in"]) / s["_speed"] for s in sb["shots"])
+    total = total_length(sb)
 
     if not args.draft and not approved(sb):
         print("The storyboard is not approved, so there are no final renders to check. "

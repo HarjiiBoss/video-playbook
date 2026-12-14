@@ -2,7 +2,7 @@
 ## How Claude Edits a Video, the Same Way Every Time
 
 **Author:** Taofeek Salami  
-**Current Version:** 0.9.0  
+**Current Version:** 0.10.0  
 **First Formalised:** December 2026  
 **Last Updated:** December 2026
 
@@ -33,7 +33,8 @@ It covers short social videos and YouTube videos made with ffmpeg on a Mac: cutt
 | 0.7.2 | December 2026 | Test video 1 defined as a timelapse built from her original clips (making, finished, packing), since no single timelapse recording exists; the recipes table follows it, and speed-ups of 100× or more wait for a long recording. Brand file: her agreement, as parent, to clips of her child. |
 | 0.7.3 | December 2026 | Brand file: orders by WhatsApp DM to the number on her card, which she has agreed to show in videos and in this file. |
 | 0.8.0 | December 2026 | Text cards (text recipe, first version): `tools/text_cards.py` draws each shot's card with Pillow and `make_video.py` lays it over the shot with a fade; layout from the design rules and the platform's button areas; checks on words per card, time on screen and fit. Brand values the tools read go in `brands/<brand>.yaml`; logo PNGs rendered from the SVGs. Pillow added to `requirements.txt`. |
-| **0.9.0** | December 2026 | Craft layer: `playbook/EDITING_CRAFT.md` (editing in passes; cut types including J- and L-cuts; transitions; rhythm; speed ramps, punch-ins, stabilisation; colour match then brand look; voice clean-up, room tone, ducking, sound effects; word-by-word captions; review passes), each rule tied to a storyboard field. Review passes added to the workflow and as a checklist in the brief. The storyboard template lists the new fields. Nine recipes added for v1.0 (20 in all). Styles are measured as a fingerprint of a reference video. Design rule 10 says plainly that only punch-ins and whooshes on every cut are banned. |
+| 0.9.0 | December 2026 | Craft layer: `playbook/EDITING_CRAFT.md` (editing in passes; cut types including J- and L-cuts; transitions; rhythm; speed ramps, punch-ins, stabilisation; colour match then brand look; voice clean-up, room tone, ducking, sound effects; word-by-word captions; review passes), each rule tied to a storyboard field. Review passes added to the workflow and as a checklist in the brief. The storyboard template lists the new fields. Nine recipes added for v1.0 (20 in all). Styles are measured as a fingerprint of a reference video. Design rule 10 says plainly that only punch-ins and whooshes on every cut are banned. |
+| **0.10.0** | December 2026 | Milestone 7b, part 1: transitions (crossfade, dip to brand colour), text positions upper and centre, text slide-up, logo top left by default. The video's length now counts crossfade overlaps, in `make_video.py` and `check_video.py` alike. `check_video.py` reports a silent video as a WARN, not a failed loudness check. |
 
 ---
 
@@ -98,6 +99,8 @@ python tools/make_video.py ~/videos/<brand>/<slug> --draft    # draft even when 
 | Every clip is set to one steady frame rate: the highest average rate among the clips, rounded to 24, 25, 30, 48, 50 or 60. | Phone footage often has an odd, varying rate (27.9 fps, say); pieces must share one rate to join. |
 | Final: x264, CRF 18, preset `slow`, 1080 px short side. Draft: 540 px, CRF 28, preset `veryfast`. | CRF is x264's quality setting (lower is better and bigger). `slow` packs more quality into each MB. |
 | Text cards are drawn by `tools/text_cards.py` (Pillow) as a see-through image of the frame and laid over the shot, fading in and out over 250 ms. One solid panel in the brand's panel colour per card, sized to its text, at the 60 px left margin, its bottom just above the platform's bottom button area and its width short of the right-hand buttons; first line in the brand's headline face at 72 px, further lines in its body face at 52 px; an optional highlight strand under one word, and an optional logo panel above. A shot's text items share one card. `make_video.py` stops a card with more than 12 words, too short to read, or running past its shot. | Same drawing as the approved mockup; every value comes from DESIGN_RULES.md, PLATFORMS.md and the brand's YAML file. |
+| Transitions: a hard cut by default; `transition_in: crossfade` overlaps two shots for 0.4 s (the video is shorter by that much); `transition_in: dip` fades out to the brand's panel colour and back in over 0.5 s, at most once a video. Without crossfades the pieces join without re-encoding; with them, the join is encoded once. | `EDITING_CRAFT.md` section 3. |
+| Text cards sit `lower` (default), `upper` or `centre`; `motion: slide-up` makes a card rise 54 px while it fades in. The logo sits top left by default (`logo_position`: `top-left`, `top-right` or `above-card`). `make_video.py` stops a card or logo that would overlap, sit in a button area or run under the right-hand buttons. | Decisions L2 and R7; design rules 5 and 7. |
 | Sound is faded as the storyboard says, then set to −14 LUFS with peaks aimed at −1.5 dBTP, in two passes (measure, then set). | PLATFORMS.md, Masters. Two passes hit the target without pumping. Encoding the sound to AAC afterwards can push peaks up by about 0.1 dB, so the aim is half a decibel under the −1 dBTP limit. |
 
 Final renders are masters, not upload files: phone footage at CRF 18 can run to about 25 Mbps, far over a 72 MB limit for a minute of video. Fitting a file to its upload limit is the compression recipe.

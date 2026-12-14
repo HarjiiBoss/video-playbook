@@ -59,6 +59,14 @@ TOOL_HASH = hashlib.sha1(Path(__file__).read_bytes()
 
 # Text cards fade in and out over this many seconds (DESIGN_RULES.md section 7: 150-400 ms).
 CARD_FADE = 0.25
+# A card with motion: slide-up also rises this far while it fades in (rule 7: 54 px or less).
+SLIDE_PX = 54
+
+# Transitions (EDITING_CRAFT.md section 3). A crossfade overlaps the two shots, so it
+# shortens the video by its own length; a dip fades out to the brand colour and back in,
+# half in each shot, so the length is unchanged.
+TRANSITIONS = {"cut", "crossfade", "dip"}
+DEFAULT_TRANSITION_S = {"crossfade": 0.4, "dip": 0.5}
 
 # Font for the shot labels on the contact sheet (any open-licence font in the repo would do).
 LABEL_FONT = REPO / "brands" / "fonts" / "atkinson-hyperlegible" / "AtkinsonHyperlegible-Bold.ttf"
@@ -153,8 +161,30 @@ def load(folder: Path) -> dict:
         if not 0 <= float(focus) <= 1:
             fail(f"{where}: focus must be between 0 and 1.")
         s["_focus"] = float(focus)
+        t = s.get("transition_in", "cut")
+        if t not in TRANSITIONS:
+            fail(f"{where}: transition_in must be one of {', '.join(sorted(TRANSITIONS))}.")
+        s["_trans"] = t
+        s["_trans_s"] = float(s.get("transition_s", DEFAULT_TRANSITION_S.get(t, 0)))
         if s.get("text") or s.get("logo"):
             check_card(s, where)
+
+    if shots[0]["_trans"] != "cut":
+        fail("shot 1 cannot have a transition in: there is nothing before it.")
+    if sum(1 for s in shots if s["_trans"] == "dip") > 1:
+        fail("a dip to brand colour is used at most once a video (EDITING_CRAFT.md section 3).")
+    for a_, b_ in zip(shots, shots[1:]):
+        if b_["_trans"] != "cut":
+            half = b_["_trans_s"] if b_["_trans"] == "crossfade" else b_["_trans_s"] / 2
+            for sh in (a_, b_):
+                if (sh["_out"] - sh["_in"]) / sh["_speed"] < half + 0.2:
+                    fail(f"shot {sh['id']} is too short for the {b_['_trans']} next to it.")
+    # Each shot knows what its neighbours do, so a dip can fade out at its end.
+    for a_, b_ in zip(shots, shots[1:]):
+        a_["_dip_out"] = b_["_trans_s"] / 2 if b_["_trans"] == "dip" else 0
+    shots[-1].setdefault("_dip_out", 0)
+    for s in shots:
+        s["_dip_in"] = s["_trans_s"] / 2 if s["_trans"] == "dip" else 0
 
     if sb.get("cover"):
         print("Note: the cover is not exported yet (covers recipe, milestones 7 and 10).")
@@ -187,6 +217,13 @@ def check_card(s: dict, where: str) -> None:
         fail(f"{where}: {words} words on one card; design rule 1 allows 12.")
     if s["_card"][1] - s["_card"][0] < need - 0.01:
         fail(f"{where}: {words} words need at least {need:.1f} s on screen (design rule 1).")
+
+
+def total_length(sb: dict) -> float:
+    """The video's length: the shots' lengths, less the overlap of each crossfade."""
+    shots = sb["shots"]
+    return (sum((s["_out"] - s["_in"]) / s["_speed"] for s in shots)
+            - sum(s["_trans_s"] for s in shots if s["_trans"] == "crossfade"))
 
 
 def approved(sb: dict) -> bool:
@@ -242,7 +279,8 @@ def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path
     brand_file = REPO / "brands" / f"{sb['video']['brand']}.yaml"
     key = json.dumps([s["clip"], s["_in"], s["_out"], s["_speed"], s["_focus"], keep_sound,
                       w, h, fps, mode, TOOL_HASH, clip["path"].stat().st_size,
-                      clip["path"].stat().st_mtime, s.get("text"), s.get("logo"), platforms,
+                      clip["path"].stat().st_mtime, s.get("text"), s.get("logo"),
+                      s.get("logo_position"), s.get("_dip_in"), s.get("_dip_out"), platforms,
                       brand_file.read_text() if card and brand_file.exists() else None],
                      sort_keys=True, default=str)
     piece = work / f"{s['id']}-{hashlib.sha1(key.encode()).hexdigest()[:10]}.mkv"
@@ -259,6 +297,13 @@ def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path
           f"scale={w}:{h}:force_original_aspect_ratio=increase,"
           f"crop={w}:{h}:(iw-{w})*{s['_focus']}:(ih-{h})*{s['_focus']},"
           f"setsar=1,format=yuv420p")
+    # A dip to the brand colour: this shot fades in from it, or out to it at its end.
+    if s.get("_dip_in") or s.get("_dip_out"):
+        colour = "0x" + text_cards.load_brand(sb["video"]["brand"])["colours"]["panel"].lstrip("#")
+        if s["_dip_in"]:
+            vf += f",fade=t=in:st=0:d={s['_dip_in']:.3f}:color={colour}"
+        if s["_dip_out"]:
+            vf += f",fade=t=out:st={length - s['_dip_out']:.3f}:d={s['_dip_out']:.3f}:color={colour}"
 
     cmd = ["ffmpeg", "-y", "-v", "error",
            # -ss and -to before -i: seek in the input; ffmpeg still cuts on the exact frame.
@@ -271,12 +316,19 @@ def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path
         cmd += ["-loop", "1", "-t", f"{length:.3f}", "-i", str(png)]
         n_in += 1
         st, en = card
+        # Slide-up: the card starts SLIDE_PX lower and rises into place while it fades in,
+        # easing out (fast, then slowing), so it settles rather than stops.
+        y = "0"
+        if (s.get("text") or [{}])[0].get("motion") == "slide-up":
+            dist = SLIDE_PX * w / (1920 if ratio == "16:9" else 1080)
+            p = f"clip((t-{st:.3f})/{CARD_FADE},0,1)"
+            y = f"'{dist:.1f}*pow(1-{p},2)'"
         # Fade the card's see-through layer in at its start and out at its end; before
         # and after, it is fully transparent. Then lay it over the picture.
         graph = (f"[0:v]{vf}[base];"
                  f"[1:v]format=rgba,fade=t=in:st={st:.3f}:d={CARD_FADE}:alpha=1,"
                  f"fade=t=out:st={en - CARD_FADE:.3f}:d={CARD_FADE}:alpha=1[card];"
-                 f"[base][card]overlay=0:0:shortest=1,format=yuv420p[v]")
+                 f"[base][card]overlay=x=0:y={y}:eval=frame:shortest=1,format=yuv420p[v]")
         video = ["-filter_complex", graph, "-map", "[v]"]
     else:
         video = ["-vf", vf, "-map", "0:v:0"]
@@ -313,13 +365,51 @@ def loudness_filter(joined: Path, fades: str) -> str:
             f":offset={m['target_offset']}:linear=true")
 
 
-def assemble(pieces: list, sb: dict, total: float, target: Path, work: Path) -> None:
-    """Join the pieces (picture copied, not re-encoded), fade and set the loudness."""
-    listing = work / f"{target.stem}-pieces.txt"
-    listing.write_text("".join(f"file '{p.resolve()}'\n" for p in pieces))
+def assemble(pieces: list, sb: dict, total: float, target: Path, work: Path,
+             mode: dict) -> None:
+    """Join the pieces, fade and set the loudness.
+
+    With only cuts and dips, the pieces are joined without re-encoding the picture.
+    A crossfade needs both shots' frames mixed, so then the join is one ffmpeg graph:
+    xfade for the picture and acrossfade for the sound, and the picture is encoded once.
+    """
     joined = work / f"{target.stem}-joined.mkv"
-    run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
-         "-c", "copy", str(joined)])
+    shots = sb["shots"]
+    if not any(s["_trans"] == "crossfade" for s in shots):
+        listing = work / f"{target.stem}-pieces.txt"
+        listing.write_text("".join(f"file '{p.resolve()}'\n" for p in pieces))
+        run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
+             "-c", "copy", str(joined)])
+    else:
+        cmd = ["ffmpeg", "-y", "-v", "error"]
+        for p in pieces:
+            cmd += ["-i", str(p)]
+        # Every stream gets the same timebase first: xfade refuses inputs whose timebases
+        # differ, and concat would otherwise hand on a different one from its inputs.
+        graph = [f"[{k}:v]settb=AVTB,setpts=PTS-STARTPTS[pv{k}];"
+                 f"[{k}:a]asetpts=PTS-STARTPTS[pa{k}]" for k in range(len(pieces))]
+        v, a, t = "[pv0]", "[pa0]", 0.0
+        for k in range(1, len(pieces)):
+            prev = shots[k - 1]
+            t += (prev["_out"] - prev["_in"]) / prev["_speed"]
+            cur = shots[k]
+            if cur["_trans"] == "crossfade":
+                d = cur["_trans_s"]
+                t -= d
+                # offset: when, in the joined video so far, the next shot starts to mix in.
+                graph.append(f"{v}[pv{k}]xfade=transition=fade:duration={d}:offset={t:.3f},"
+                             f"settb=AVTB[v{k}]")
+                graph.append(f"{a}[pa{k}]acrossfade=d={d}[a{k}]")
+            else:
+                graph.append(f"{v}[pv{k}]concat=n=2:v=1:a=0,settb=AVTB[v{k}]")
+                graph.append(f"{a}[pa{k}]concat=n=2:v=0:a=1[a{k}]")
+            v, a = f"[v{k}]", f"[a{k}]"
+        cmd += ["-filter_complex", ";".join(graph), "-map", v, "-map", a,
+                "-c:v", "libx264", "-profile:v", "high", "-crf", str(mode["crf"]),
+                "-preset", mode["preset"], "-pix_fmt", "yuv420p",
+                "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+                "-c:a", "pcm_s16le", str(joined)]
+        run(cmd)
 
     audio = sb.get("audio") or {}
     fades = ""
@@ -386,7 +476,7 @@ def main() -> None:
     final = approved(sb) and not args.draft
     mode = FINAL if final else DRAFT
     fps = choose_fps(sb)
-    total = sum((s["_out"] - s["_in"]) / s["_speed"] for s in sb["shots"])
+    total = total_length(sb)
     out = folder / "out"
     work = out / "work"
     work.mkdir(parents=True, exist_ok=True)
@@ -407,11 +497,11 @@ def main() -> None:
         if final:
             for o in (o for o in sb["video"]["outputs"] if o["ratio"] == ratio):
                 target = out / f"{slug}-{o['platform']}-{name}.mp4"
-                assemble(pieces, sb, total, target, work)
+                assemble(pieces, sb, total, target, work, mode)
                 print(f"  -> {target.relative_to(folder)}")
         else:
             target = out / f"{slug}-{name}-DRAFT.mp4"
-            assemble(pieces, sb, total, target, work)
+            assemble(pieces, sb, total, target, work, mode)
             sheet = out / f"{slug}-{name}-DRAFT-contact-sheet.png"
             contact_sheet(pieces, sb["shots"], sheet, work)
             print(f"  -> {target.relative_to(folder)}")
