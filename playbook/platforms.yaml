@@ -19,7 +19,7 @@ loudness:
 
 platforms:
   tiktok:
-    max_length_s: 600
+    max_length_s: 600         # a number for every route, or a list by route as for x
     file_limit_mb:            # by upload route; 1 MB = 1,000,000 bytes
       android-app: 72
       iphone-app: 287.6
@@ -42,10 +42,23 @@ platforms:
     max_length_s: null
     file_limit_mb: {}
   x:                          # standard account
-    max_length_s: 1200
+    max_length_s:             # by upload route, like file_limit_mb
+      web: 140
+      ios-app: 140
+      android-app: 140
+      api: 1200               # posts uploaded through API tools
     file_limit_mb:
-      any: 8000
+      web: 512
+      ios-app: 512
+      android-app: 512
+      api: 8000
   x-premium:
-    max_length_s: 7500
-    file_limit_mb:
-      any: 16000
+    max_length_s:             # 1080p masters: 2 hours (2 to 4 hours only at 720p)
+      web: 7200
+      ios-app: 7200
+      android-app: 600
+      api: 7500
+    file_limit_mb:            # no figure published for Android
+      web: 16000
+      ios-app: 16000
+      api: 16000

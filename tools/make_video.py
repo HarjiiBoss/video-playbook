@@ -51,6 +51,13 @@ DRAFT = {"short_side": 540, "crf": 28, "preset": "veryfast"}
 _L = PLATFORMS["loudness"]
 LOUDNESS = f"I={_L['integrated_lufs']}:TP={_L['render_true_peak_dbtp']}:LRA=11"
 
+# A fingerprint of this file. It goes into every piece's name, so pieces made by an
+# older version of make_video.py are rendered again rather than reused.
+TOOL_HASH = hashlib.sha1(Path(__file__).read_bytes()).hexdigest()[:8]
+
+# Font for the shot labels on the contact sheet (any open-licence font in the repo would do).
+LABEL_FONT = REPO / "brands" / "fonts" / "atkinson-hyperlegible" / "AtkinsonHyperlegible-Bold.ttf"
+
 TIME_RE = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2}(?:\.\d{1,3})?)$")
 
 
@@ -199,10 +206,10 @@ def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path
     keep_sound = (sb.get("audio") or {}).get("original", "keep") == "keep" and s["_speed"] == 1
     length = (s["_out"] - s["_in"]) / s["_speed"]
 
-    # The piece's name is a fingerprint of everything that shapes it, so an unchanged
-    # shot is not rendered again (decision R1).
+    # The piece's name is a fingerprint of everything that shapes it, including this
+    # tool's own version, so an unchanged shot is not rendered again (decision R1).
     key = json.dumps([s["clip"], s["_in"], s["_out"], s["_speed"], s["_focus"], keep_sound,
-                      w, h, fps, mode, clip["path"].stat().st_size,
+                      w, h, fps, mode, TOOL_HASH, clip["path"].stat().st_size,
                       clip["path"].stat().st_mtime], sort_keys=True)
     piece = work / f"{s['id']}-{hashlib.sha1(key.encode()).hexdigest()[:10]}.mkv"
     if piece.exists():
@@ -284,8 +291,11 @@ def contact_sheet(pieces: list, shots: list, target: Path, work: Path) -> None:
     for p, s in zip(pieces, shots):
         mid = (s["_out"] - s["_in"]) / s["_speed"] / 2
         still = work / f"{p.stem}.png"
+        # Each still is labelled with its shot id, top left, white on a dark box.
+        label = (f"drawtext=fontfile='{LABEL_FONT}':text='{s['id']}':x=h/40:y=h/40:"
+                 f"fontsize=h/14:fontcolor=white:box=1:boxcolor=black@0.75:boxborderw=12")
         run(["ffmpeg", "-y", "-v", "error", "-ss", f"{mid:.3f}", "-i", str(p),
-             "-frames:v", "1", str(still)])
+             "-vf", label, "-frames:v", "1", str(still)])
         stills.append(still)
     cols = min(len(stills), 4)
     inputs = []
@@ -351,8 +361,7 @@ def main() -> None:
             sheet = out / f"{slug}-{name}-DRAFT-contact-sheet.png"
             contact_sheet(pieces, sb["shots"], sheet, work)
             print(f"  -> {target.relative_to(folder)}")
-            print(f"  -> {sheet.relative_to(folder)} (shots left to right, top to bottom: "
-                  f"{', '.join(s['id'] for s in sb['shots'])})")
+            print(f"  -> {sheet.relative_to(folder)} (each still labelled with its shot id)")
 
     if not final:
         print("Draft only. Approve the storyboard (approval.status: approved, approved_on: date) "

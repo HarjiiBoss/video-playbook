@@ -24,7 +24,7 @@ Taken from her card's design file (a WhatsApp copy, 14 December 2026), so each v
 | One key detail: the highlight strand, or a price | Yellow | `#FFEC25` | On purple: 4.88 : 1 |
 | "Creation" in the logo, and large text on white only | Red | `#E3353B` | On white: 4.34 : 1 (100 px text or larger only); on purple: 1.37 : 1, never |
 | Decoration on light backgrounds only | Lavender | `#C6A1C6` | On purple: 2.63 : 1, never for text or the highlight |
-| Monogram | Black | `#010101` | — |
+| Monogram | Black | `#000000` | — |
 
 **Panels are solid purple, never see-through.** Her purple is light enough that a scrim loses contrast fast: over white footage, white text needs at least 90% opacity (4.92 : 1), and yellow passes only on a solid panel (4.88 : 1). A solid panel keeps both passing and matches her card exactly.
 
@@ -70,7 +70,7 @@ Her original phone footage only, from her phone's gallery. Not used:
 - Videos saved out of TikTok, which carry the TikTok logo and handle burned into the picture (the `watermark-…` files in her folder, which were later shared by Xender).
 - Copies that came through WhatsApp or another app at 720 × 1280, when the original exists: they are enlarged 1.5× to fill a 1080 × 1920 master and look soft.
 
-She has agreed to stills from her footage appearing in `examples/`.
+She has agreed to stills from her footage appearing in `examples/`. She has agreed to her area (Tanke, Ilorin) being named in this public file.
 
 **File names in a video's `raw/` folder:** `product-colour-view-NN`, lower case with hyphens, for example `hijab-mustard-gold-left-01.jpg` or `baby-wrap-blue-flat-card-01.mp4`. Views: front, back, left, right, flat, flat-card, worn, packed, making. Files are renamed when copied into `raw/`, and the phone's original file name goes in that clip's `note` in the storyboard.
 

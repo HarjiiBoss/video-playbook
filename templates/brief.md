@@ -2,14 +2,12 @@
 brand: {{brand}}
 slug: {{slug}}
 posting_date: {{date}}
-outputs:
-  - platform:        # tiktok | youtube-shorts | youtube | x | x-premium
-    route:           # how it will be uploaded, for example android-app
-    ratio:           # 9:16 | 1:1 | 4:5 | 16:9
 deadline:
 ---
 
 # Brief: {{slug}}
+
+Platforms, upload routes and ratios are set once, in `storyboard.yaml` (`video.outputs`).
 
 ## What the video is for
 

@@ -84,11 +84,11 @@ White text on a black scrim, over white footage:
 
 So a black scrim under white text is at least **60%** opaque. Other colour pairs are worked out the same way, and the numbers go in the brand file.
 
-`check_video.py` also samples frames behind each piece of text and fails any below its minimum.
+`check_video.py` also samples frames behind each piece of text and fails any below its minimum (from milestone 11).
 
 ## 5. Safe Margins
 
-Text and logos stay clear of two areas, and `check_video.py` tests both:
+Text and logos stay clear of two areas, and `check_video.py` tests both (from milestone 11):
 
 1. A fixed margin of **60 px** from every edge.
 2. Each platform's buttons and captions, as recorded in `PLATFORMS.md`.
