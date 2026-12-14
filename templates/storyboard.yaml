@@ -34,11 +34,35 @@ shots:
     out:
     speed: 1                 # sound is dropped when speed is not 1
     focus: 0.5               # where to crop: 0 = left/top edge, 1 = right/bottom
+    # Optional, see playbook/EDITING_CRAFT.md (each from the milestone shown):
+    # transition_in: cut     # cut | crossfade | dip (7)
+    # cut: action            # action | match | jump: intent, for the review passes
+    # audio_lead: 0.5        # J-cut: this shot's sound starts early (10)
+    # audio_tail: 0.5        # L-cut: this shot's sound runs on (10)
+    # on_beat: true          # start on the nearest music beat (7)
+    # speed_ramp: {in: 0.5, out: 0.5}                    # ease into and out of the speed (7)
+    # punch_in: {at: "00:01.200", scale: 1.15, hold: 1.0} # (7)
+    # stabilise: true        # (7)
+    # match_to: c1           # colour-match to this clip (7)
+    # text:
+    #   - words: ""
+    #     start: "00:00.200"
+    #     duration: 3.0
+    #     position: lower    # lower | upper | centre
+    #     highlight: ""      # one word, drawn with the brand's highlight
+    # logo: white            # a logo version from the brand's YAML file
+    # logo_position: top-left  # top-left | top-right | above-card
 
 audio:
   original: keep             # keep | mute
-  music: null
+  music: null                # file, title, licence; duck: true lowers it under speech (7, 10)
+  # voice: clean             # noise reduction, EQ, compression (10)
+  # room_tone: true          # fill gaps with the room's own sound (10)
+  # sfx: []                  # subtle, licensed, each logged in publish.yaml
   fade_in: 0
   fade_out: 0
+
+# look: brand                # colour match, then the brand's grade (7)
+# captions: sentence         # sentence | word (10)
 
 overrides: []                # from the brief: one entry per rule and place

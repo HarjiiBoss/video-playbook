@@ -134,6 +134,8 @@ Never used:
 - AI voice-over
 - Emoji scattered through captions
 
+The bans on whooshes and zoom punch-ins are on using them on every cut. A punch-in on a key moment and a subtle, licensed sound effect are allowed, as `EDITING_CRAFT.md` sections 5 and 7 say.
+
 ## 11. Check Before Export
 
 - [ ] Every text card within 12 words and on screen long enough (section 1)

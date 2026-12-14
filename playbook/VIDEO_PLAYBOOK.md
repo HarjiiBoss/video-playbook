@@ -2,7 +2,7 @@
 ## How Claude Edits a Video, the Same Way Every Time
 
 **Author:** Taofeek Salami  
-**Current Version:** 0.8.0  
+**Current Version:** 0.9.0  
 **First Formalised:** December 2026  
 **Last Updated:** December 2026
 
@@ -32,7 +32,8 @@ It covers short social videos and YouTube videos made with ffmpeg on a Mac: cutt
 | 0.7.1 | December 2026 | Fixes from the v0.7.0 audit. X limits by upload route: 140 seconds and 512 MB from the web and apps without Premium; the 20-minute and 8 GB figures apply only to API uploads; `check_video.py` reads lengths by route. Outputs are set only in `storyboard.yaml`; the brief points to it. `make_video.py` re-renders pieces made by an older version of itself, and labels contact-sheet stills with their shot id. Design rules mark the frame-sampling and button-area checks as coming in milestone 11. LICENSE excludes brand assets and example stills; the README names the fonts' licence. C2PA metadata removed from the logo SVGs. Brand file: monogram `#000000`; her agreement to her area being named. |
 | 0.7.2 | December 2026 | Test video 1 defined as a timelapse built from her original clips (making, finished, packing), since no single timelapse recording exists; the recipes table follows it, and speed-ups of 100× or more wait for a long recording. Brand file: her agreement, as parent, to clips of her child. |
 | 0.7.3 | December 2026 | Brand file: orders by WhatsApp DM to the number on her card, which she has agreed to show in videos and in this file. |
-| **0.8.0** | December 2026 | Text cards (text recipe, first version): `tools/text_cards.py` draws each shot's card with Pillow and `make_video.py` lays it over the shot with a fade; layout from the design rules and the platform's button areas; checks on words per card, time on screen and fit. Brand values the tools read go in `brands/<brand>.yaml`; logo PNGs rendered from the SVGs. Pillow added to `requirements.txt`. |
+| 0.8.0 | December 2026 | Text cards (text recipe, first version): `tools/text_cards.py` draws each shot's card with Pillow and `make_video.py` lays it over the shot with a fade; layout from the design rules and the platform's button areas; checks on words per card, time on screen and fit. Brand values the tools read go in `brands/<brand>.yaml`; logo PNGs rendered from the SVGs. Pillow added to `requirements.txt`. |
+| **0.9.0** | December 2026 | Craft layer: `playbook/EDITING_CRAFT.md` (editing in passes; cut types including J- and L-cuts; transitions; rhythm; speed ramps, punch-ins, stabilisation; colour match then brand look; voice clean-up, room tone, ducking, sound effects; word-by-word captions; review passes), each rule tied to a storyboard field. Review passes added to the workflow and as a checklist in the brief. The storyboard template lists the new fields. Nine recipes added for v1.0 (20 in all). Styles are measured as a fingerprint of a reference video. Design rule 10 says plainly that only punch-ins and whooshes on every cut are banned. |
 
 ---
 
@@ -48,7 +49,7 @@ Brief → Storyboard (approval gate) → Edit → Check → Export → Publish l
 |-------|--------------|
 | 1. Brief | What the video is for, which brand, and the footage available. |
 | 2. Storyboard | The outputs (platform, upload route such as TikTok from the Android app, and ratio) and a shot-by-shot plan in `storyboard.yaml`. Nothing is rendered in full until the storyboard is approved (see The Approval Gate). |
-| 3. Edit | `make_video.py` renders the video from the approved storyboard. |
+| 3. Edit | In passes: assembly, rough cut, fine cut, sound, colour, graphics, export (`EDITING_CRAFT.md`). Each draft is watched muted, for its first 3 seconds and at full speed before it goes for approval; `make_video.py` renders the full video only from the approved storyboard. |
 | 4. Check | `check_video.py` checks the render against the platform and the design rules. |
 | 5. Export | The final file for each platform. |
 | 6. Publish log | Where and when the video was posted, and the licence for any music used, in `publish.yaml`. |
