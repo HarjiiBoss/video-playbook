@@ -11,6 +11,8 @@ The same report is saved next to the file as <file>-check.txt. It exits with cod
 if anything failed, so a script can stop before a failed file is exported.
 
 This first version checks frame size, length, file size by upload route and loudness.
+Where make_video.py made a smaller upload file (<file>-upload.mp4) because the master
+was over its route's limit, the upload file is the one checked: it is what gets posted.
 Button areas, caption contrast and the music licence come in milestone 11.
 """
 
@@ -140,6 +142,9 @@ def main() -> None:
         name = o["ratio"].replace(":", "x")
         path = folder / "out" / (f"{slug}-{name}-DRAFT.mp4" if args.draft
                                  else f"{slug}-{o['platform']}-{name}.mp4")
+        upload = path.with_name(path.stem + "-upload.mp4")
+        if not args.draft and upload.exists():
+            path = upload
         lines = [f"{path.name}: {o['platform']}, {o['ratio']}, route {o.get('route')}"
                  + (" (draft)" if args.draft else ""),
                  f"Checked {datetime.datetime.now():%Y-%m-%d %H:%M}"]

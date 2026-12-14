@@ -57,7 +57,7 @@ Hard cuts stay the default. A transition is a choice with a reason, not decorati
 | Effect | Rule | Storyboard |
 |--------|------|------------|
 | Speed ramp | Ease into and out of a speed-up over 0.3–0.8 s instead of jumping, so a timelapse starts and ends smoothly. The speed changes in 5 even steps on a ratio scale (for 5×: 1.31, 1.71, 2.24, 2.92, 3.82×); the eased parts play slower, so the shot gets longer | `speed_ramp: {in: 0.5, out: 0.5}` (seconds of easing) |
-| Punch-in | A 1.10–1.25× zoom on a key moment, held at least 1 s. At most one per 15 seconds, never on two cuts in a row | `punch_in: {at: "00:01.200", scale: 1.15, hold: 1.0}` |
+| Punch-in | A 1.10–1.25× zoom on a key moment, held at least 1 s. At most one per 15 seconds, never on two cuts in a row. It is an instant jump in and back out, like a cut to a closer shot, not a slow zoom | `punch_in: {at: "00:01.200", scale: 1.15, hold: 1.0}` |
 | Stabilisation | Handheld shots that shake, never shots where the camera moves on purpose. Done on the original frames, before any speed change. The correction may move the picture at most 5% of its height each way, and a fixed 10% zoom hides the edges, so the crop never passes 10% | `stabilise: true` |
 
 ## 6. Colour

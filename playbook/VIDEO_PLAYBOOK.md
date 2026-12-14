@@ -2,7 +2,7 @@
 ## How Claude Edits a Video, the Same Way Every Time
 
 **Author:** Taofeek Salami  
-**Current Version:** 0.12.0  
+**Current Version:** 0.13.0  
 **First Formalised:** December 2026  
 **Last Updated:** December 2026
 
@@ -36,7 +36,8 @@ It covers short social videos and YouTube videos made with ffmpeg on a Mac: cutt
 | 0.9.0 | December 2026 | Craft layer: `playbook/EDITING_CRAFT.md` (editing in passes; cut types including J- and L-cuts; transitions; rhythm; speed ramps, punch-ins, stabilisation; colour match then brand look; voice clean-up, room tone, ducking, sound effects; word-by-word captions; review passes), each rule tied to a storyboard field. Review passes added to the workflow and as a checklist in the brief. The storyboard template lists the new fields. Nine recipes added for v1.0 (20 in all). Styles are measured as a fingerprint of a reference video. Design rule 10 says plainly that only punch-ins and whooshes on every cut are banned. |
 | 0.10.0 | December 2026 | Milestone 7b, part 1: transitions (crossfade, dip to brand colour), text positions upper and centre, text slide-up, logo top left by default. The video's length now counts crossfade overlaps, in `make_video.py` and `check_video.py` alike. `check_video.py` reports a silent video as a WARN, not a failed loudness check. |
 | 0.11.0 | December 2026 | Milestone 7b, part 2: colour match on neutral areas with capped corrections (`tools/colour.py`), the brand look from the brand's YAML file, and stabilisation (vidstab) with the crop held to 10%. Her brand look: contrast and saturation ×1.05, no tint. |
-| **0.12.0** | December 2026 | Milestone 7b, part 3: music mixed in from a file in the video folder (`audio.music`); cuts moved onto the music's beats (`on_beat`, beats found by aubio, moves of up to 0.25 s); stepped speed ramps (`speed_ramp`, 5 steps). A full render with music needs the track's licence logged in `publish.yaml`. Music for posts that sell comes from Pixabay Music (decision MU1). aubio added to the set-up. |
+| 0.12.0 | December 2026 | Milestone 7b, part 3: music mixed in from a file in the video folder (`audio.music`); cuts moved onto the music's beats (`on_beat`, beats found by aubio, moves of up to 0.25 s); stepped speed ramps (`speed_ramp`, 5 steps). A full render with music needs the track's licence logged in `publish.yaml`. Music for posts that sell comes from Pixabay Music (decision MU1). aubio added to the set-up. |
+| **0.13.0** | December 2026 | Milestone 7b, part 4: punch-ins (`punch_in`, an instant jump to 1.10–1.25× and back, with the limits checked); the cover exported as a PNG with its card (`cover`); an upload file made by two-pass x264 when a master is over its route's file limit, aimed at 95% of the limit. `check_video.py` checks the upload file when there is one. |
 
 ---
 
@@ -81,7 +82,7 @@ Each video has one folder, `~/videos/<brand>/<slug>/`. The slug is the planned p
 | `publish.yaml` | Post links and dates, and the music's log: file, title, artist, source page, licence, download date and proof |
 | `music/` | The music track and a saved copy of its licence page, made when a track is chosen |
 | `raw/` | The footage, as it came off the phone |
-| `out/` | Drafts and renders |
+| `out/` | Drafts, renders, covers and upload files |
 
 Times in a storyboard are written `MM:SS.mmm` (for example `"39:55.000"`), as QuickTime shows them when scrubbing a clip; `HH:MM:SS.mmm` for clips over an hour.
 
@@ -98,6 +99,8 @@ python tools/make_video.py ~/videos/<brand>/<slug> --draft    # draft even when 
 |----------------|-----|
 | Each shot is rendered to its own file in `out/work/`, then the pieces are joined without re-encoding the picture. A piece is reused until its shot, its clip, the output settings or `make_video.py` itself change. | One wrong shot can be opened on its own, and a change re-renders only that shot. |
 | Footage fills the frame and the excess is cropped, centred. A shot's `focus` (0 = left or top edge, 1 = right or bottom) moves the crop. | No bars; the crop is written in the storyboard and approved with it. |
+| Punch-ins: `punch_in: {at, scale, hold}` jumps to a closer framing (1.10–1.25×) at `at` and back after `hold` seconds, like a cut to a closer shot. The zoom keeps the shot's `focus` point where it is in the frame. `make_video.py` stops one that is outside 1.10–1.25×, held under 1 s, past the end of its shot, in two shots in a row, or within 15 s of the last. | Decision PI1; `EDITING_CRAFT.md` section 5. |
+| Cover: `cover: {clip, at, text}` is exported as a PNG at the output's size, `<slug>-<platform>-<ratio>-cover.png` (with the draft: `-DRAFT-cover.png`). It uses the crop and colour of the shot that shows that moment, or its own `focus` and a colour match if no shot does. The text is one card, centred unless `position` says otherwise. | Decision CV1; design rule 8. |
 | A shot with a speed other than 1 loses its own sound. | Sound at high speed is noise; music covers it. |
 | Every clip is set to one steady frame rate: the highest average rate among the clips, rounded to 24, 25, 30, 48, 50 or 60. | Phone footage often has an odd, varying rate (27.9 fps, say); pieces must share one rate to join. |
 | Final: x264, CRF 18, preset `slow`, 1080 px short side. Draft: 540 px, CRF 28, preset `veryfast`. | CRF is x264's quality setting (lower is better and bigger). `slow` packs more quality into each MB. |
@@ -110,7 +113,7 @@ python tools/make_video.py ~/videos/<brand>/<slug> --draft    # draft even when 
 | Speed ramps: `speed_ramp: {in: 0.8, out: 0.8}` eases into and out of a shot's speed over that many seconds of video, in 5 even steps of speed (for 5×: 1.31, 1.71, 2.24, 2.92, 3.82×). The eased parts play slower, so a ramp makes the shot longer. | Decision MU3: each step is a plain speed, so the ramp can be checked frame by frame. |
 | Sound is faded as the storyboard says, then set to −14 LUFS with peaks aimed at −1.5 dBTP, in two passes (measure, then set). | PLATFORMS.md, Masters. Two passes hit the target without pumping. Encoding the sound to AAC afterwards can push peaks up by about 0.1 dB, so the aim is half a decibel under the −1 dBTP limit. |
 
-Final renders are masters, not upload files: phone footage at CRF 18 can run to about 25 Mbps, far over a 72 MB limit for a minute of video. Fitting a file to its upload limit is the compression recipe.
+Final renders are masters, not upload files: phone footage at CRF 18 can run to about 25 Mbps, far over a 72 MB limit for a minute of video. When a master is over its route's file limit, `make_video.py` also makes `<master>-upload.mp4`: two-pass x264 at the bitrate that fills 95% of the limit, the sound copied unchanged (decision CP1). Pass 1 measures how hard each part of the video is to encode; pass 2 spends the bits where they are needed. Below 3,000 kbps of picture (*starting value*) it warns that detail will look blocky. A master under its limit is uploaded as it is.
 
 ## Checking a Video
 
@@ -119,7 +122,7 @@ python tools/check_video.py ~/videos/<brand>/<slug>            # final renders
 python tools/check_video.py ~/videos/<brand>/<slug> --draft    # drafts
 ```
 
-For each output in the storyboard, `check_video.py` checks its file in `out/` and prints one line per check, PASS, WARN or FAIL, with the measured value and the limit. The same report is saved as `<file>-check.txt` beside the file. It exits with code 1 if anything failed.
+For each output in the storyboard, `check_video.py` checks its file in `out/` (the upload file, if `make_video.py` made one) and prints one line per check, PASS, WARN or FAIL, with the measured value and the limit. The same report is saved as `<file>-check.txt` beside the file. It exits with code 1 if anything failed.
 
 | Check | Final | Draft | Passes when |
 |-------|-------|-------|-------------|
