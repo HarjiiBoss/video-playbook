@@ -6,7 +6,7 @@ video:
   brand: {{brand}}
   style: null
   outputs:
-    - platform:              # tiktok | youtube-shorts | youtube | x
+    - platform:              # tiktok | youtube-shorts | youtube | x | x-premium
       route:                 # as in the brief
       ratio:                 # 9:16 | 1:1 | 4:5 | 16:9
   target_length:             # MM:SS.mmm

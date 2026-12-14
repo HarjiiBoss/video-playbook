@@ -2,7 +2,7 @@
 ## How Claude Edits a Video, the Same Way Every Time
 
 **Author:** Taofeek Salami  
-**Current Version:** 0.5.0  
+**Current Version:** 0.6.0  
 **First Formalised:** December 2026  
 **Last Updated:** December 2026
 
@@ -26,7 +26,8 @@ It covers short social videos and YouTube videos made with ffmpeg on a Mac: cutt
 | 0.3.0 | December 2026 | Platform figures (`PLATFORMS.md`), checked 14 December 2026 with sources: one master per ratio at 1080 px on the short side, H.264 and AAC-LC at the recorded frame rate, −14 LUFS and −1 dBTP, length and file-size limits by upload route, bitrate guidance, and 9:16 button areas to be measured from phone screenshots, with the largest published figures used until then. |
 | 0.3.1 | December 2026 | 9:16 button areas measured from screenshots (TikTok on a Tecno Camon 50 Pro, YouTube Shorts on a Tecno Pouvoir 4 Pro) and the figures `check_video.py` uses, rounded up with 20 px for error, replacing the largest published figures. Design rules: anything that has to be seen stays 60 px from the side edges, because TikTok cuts about 36 px off each side on tall screens. |
 | 0.4.0 | December 2026 | Video folders: briefs, storyboards and publish logs kept with the footage in `~/videos/<brand>/<slug>/`, named `YYYY-MM-DD-short-name`; times written as `MM:SS.mmm`; the approval gate (drafts get a contact sheet and a 540p preview only). Templates for `brief.md`, `storyboard.yaml` and `publish.yaml`, and `tools/new_video.py`. Covers and thumbnails added as a v1.0 recipe. |
-| **0.5.0** | December 2026 | `tools/make_video.py`, first version: reads and checks the storyboard, renders each shot to a reusable piece (cut, speed, fill and crop with `focus`, one steady frame rate), joins the pieces, fades the sound and sets −14 LUFS; drafts get a 540p preview and a contact sheet until the storyboard is approved. Tested on two phone clips (one upright with a rotation tag, one sideways sped up 8×). |
+| 0.5.0 | December 2026 | `tools/make_video.py`, first version: reads and checks the storyboard, renders each shot to a reusable piece (cut, speed, fill and crop with `focus`, one steady frame rate), joins the pieces, fades the sound and sets −14 LUFS; drafts get a 540p preview and a contact sheet until the storyboard is approved. Tested on two phone clips (one upright with a rotation tag, one sideways sped up 8×). |
+| **0.6.0** | December 2026 | `tools/check_video.py`: frame size, length (against the storyboard and the platform), file size by upload route and loudness, with a PASS/WARN/FAIL report saved beside each file; drafts get the length and loudness checks only. Platform numbers the tools use moved to `playbook/platforms.yaml`, which `make_video.py` and `check_video.py` both read. `make_video.py` aims peaks at −1.5 dBTP, after a render measured −0.9 on the Mac. |
 
 ---
 
@@ -90,9 +91,28 @@ python tools/make_video.py ~/videos/<brand>/<slug> --draft    # draft even when 
 | A shot with a speed other than 1 loses its own sound. | Sound at high speed is noise; music covers it. |
 | Every clip is set to one steady frame rate: the highest average rate among the clips, rounded to 24, 25, 30, 48, 50 or 60. | Phone footage often has an odd, varying rate (27.9 fps, say); pieces must share one rate to join. |
 | Final: x264, CRF 18, preset `slow`, 1080 px short side. Draft: 540 px, CRF 28, preset `veryfast`. | CRF is x264's quality setting (lower is better and bigger). `slow` packs more quality into each MB. |
-| Sound is faded as the storyboard says, then set to −14 LUFS and −1 dBTP in two passes (measure, then set). | PLATFORMS.md, Masters. Two passes hit the target without pumping. |
+| Sound is faded as the storyboard says, then set to −14 LUFS with peaks aimed at −1.5 dBTP, in two passes (measure, then set). | PLATFORMS.md, Masters. Two passes hit the target without pumping. Encoding the sound to AAC afterwards can push peaks up by about 0.1 dB, so the aim is half a decibel under the −1 dBTP limit. |
 
 Final renders are masters, not upload files: phone footage at CRF 18 can run to about 25 Mbps, far over a 72 MB limit for a minute of video. Fitting a file to its upload limit is the compression recipe.
+
+## Checking a Video
+
+```bash
+python tools/check_video.py ~/videos/<brand>/<slug>            # final renders
+python tools/check_video.py ~/videos/<brand>/<slug> --draft    # drafts
+```
+
+For each output in the storyboard, `check_video.py` checks its file in `out/` and prints one line per check, PASS, WARN or FAIL, with the measured value and the limit. The same report is saved as `<file>-check.txt` beside the file. It exits with code 1 if anything failed.
+
+| Check | Final | Draft | Passes when |
+|-------|-------|-------|-------------|
+| Frame size | Yes | No | The master size for the ratio |
+| Length | Yes | Yes | Within 0.1 s of the storyboard, and within the platform's maximum |
+| YouTube Short | Yes | Yes | A WARN when a square or vertical video for YouTube is 3 minutes or less, because YouTube will treat it as a Short |
+| File size | Yes | No | Within the limit for the output's upload route |
+| Loudness | Yes | Yes | −14 ± 1 LUFS, and true peak no higher than −1.0 dBTP, measured on the finished file |
+
+All the limits come from `playbook/platforms.yaml`. Button areas, caption contrast and the music licence are added in milestone 11.
 
 ## The Approval Gate
 

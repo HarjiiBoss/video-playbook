@@ -28,22 +28,28 @@ from pathlib import Path
 
 import yaml
 
-from common import REPO, check_ffmpeg, fail
+from common import REPO, check_ffmpeg, fail, load_platforms
+
+# Platform numbers come from playbook/platforms.yaml (decision C2).
+PLATFORMS = load_platforms()
 
 # Output sizes for each ratio (PLATFORMS.md, Masters): 1080 px on the short side.
-SIZES = {"9:16": (1080, 1920), "1:1": (1080, 1080), "4:5": (1080, 1350), "16:9": (1920, 1080)}
+SIZES = {ratio: tuple(wh) for ratio, wh in PLATFORMS["masters"]["sizes"].items()}
 
 # Frame rates a video can be set to. Phone footage often has an odd or varying rate
 # (27.9 fps, say); every piece must share one steady rate to be joined, so the clips'
-# rate is rounded to the nearest of these, never above 60 (PLATFORMS.md, Masters).
-STANDARD_FPS = [24, 25, 30, 48, 50, 60]
+# rate is rounded to the nearest of these, never above the masters' maximum.
+STANDARD_FPS = [r for r in (24, 25, 30, 48, 50, 60) if r <= PLATFORMS["masters"]["max_fps"]]
 
 # Encoder settings (decision R4). CRF is x264's quality setting: lower is better and bigger.
 FINAL = {"short_side": 1080, "crf": 18, "preset": "slow"}
 DRAFT = {"short_side": 540, "crf": 28, "preset": "veryfast"}
 
-# Loudness (PLATFORMS.md, Masters): -14 LUFS integrated, -1 dBTP true peak.
-LOUDNESS = "I=-14:TP=-1:LRA=11"
+# Loudness (PLATFORMS.md, Masters). The true-peak aim is lower than the -1 dBTP limit,
+# because encoding the sound to AAC afterwards can push peaks up by about 0.1 dB
+# (decision C1). LRA (loudness range) 11 is loudnorm's usual setting.
+_L = PLATFORMS["loudness"]
+LOUDNESS = f"I={_L['integrated_lufs']}:TP={_L['render_true_peak_dbtp']}:LRA=11"
 
 TIME_RE = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2}(?:\.\d{1,3})?)$")
 
@@ -101,8 +107,9 @@ def load(folder: Path) -> dict:
     for o in outputs:
         if o.get("ratio") not in SIZES:
             fail(f"output {o.get('platform')}: ratio must be one of {', '.join(SIZES)}.")
-        if not o.get("platform"):
-            fail("every output needs a platform.")
+        if o.get("platform") not in PLATFORMS["platforms"]:
+            fail(f"output platform must be one of {', '.join(PLATFORMS['platforms'])} "
+                 f"(playbook/platforms.yaml), got {o.get('platform')!r}.")
 
     clips = {}
     for c in sb.get("footage") or []:
