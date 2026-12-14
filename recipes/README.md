@@ -19,3 +19,12 @@ One file per editing task. A recipe is written only after it has worked on a rea
 | Music, fades and loudness | `music-loudness.md` | Test video 1 | Not tested |
 | Compression | `compression.md` | Test video 1 | Not tested |
 | Covers and thumbnails | `covers.md` | TikTok cover on test video 1; YouTube thumbnail (1280 × 720) on test video 2 | Not tested |
+| Transitions (crossfade, dip to brand colour) | `transitions.md` | Test video 1 | Not tested |
+| Colour match and brand look | `colour.md` | Test video 1 | Not tested |
+| Stabilisation | `stabilise.md` | Test video 1 (packing clips) | Not tested |
+| Speed ramps | `speed-ramps.md` | Test video 1 (into and out of the making-of speed-up) | Not tested |
+| Cut on beat | `cut-on-beat.md` | Test video 1, once its music is chosen | Not tested |
+| Punch-ins | `punch-ins.md` | Test video 1 | Not tested |
+| J-cuts and L-cuts | `j-l-cuts.md` | Test video 2 | Not tested |
+| Voice clean-up and ducking | `voice.md` | Test video 2 | Not tested |
+| Word-by-word captions | `captions.md` (word mode) | Test video 2 | Not tested |
