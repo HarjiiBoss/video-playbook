@@ -2,7 +2,7 @@
 ## How Claude Edits a Video, the Same Way Every Time
 
 **Author:** Taofeek Salami  
-**Current Version:** 0.3.0  
+**Current Version:** 0.3.1  
 **First Formalised:** December 2026  
 **Last Updated:** December 2026
 
@@ -23,7 +23,8 @@ It covers short social videos and YouTube videos made with ffmpeg on a Mac: cutt
 | 0.1.0 | December 2026 | Repository scaffold: folder structure, Mac set-up (ffmpeg-full, whisper.cpp, a Homebrew Python venv), where footage lives, the disk rule, licence terms for brand media, and how far a brand file can override the design rules. Stages, recipes, tools and templates are named but not yet written. |
 | 0.1.1 | December 2026 | Set-up checked from a fresh terminal, and the check commands added with their expected results (Checking the Set-up). PyYAML pinned to 6.0.4. |
 | 0.2.0 | December 2026 | Design rules for video (`DESIGN_RULES.md`): words per text card, caption limits from the Netflix English guide, type sizes, contrast worked out against a scrim's worst case, a 60 px margin plus platform areas, banned faces and font files kept in the repo, graphics motion, opening frame, one highlight per brand, tells to remove, and a check before export. |
-| **0.3.0** | December 2026 | Platform figures (`PLATFORMS.md`), checked 14 December 2026 with sources: one master per ratio at 1080 px on the short side, H.264 and AAC-LC at the recorded frame rate, −14 LUFS and −1 dBTP, length and file-size limits by upload route, bitrate guidance, and 9:16 button areas to be measured from phone screenshots, with the largest published figures used until then. |
+| 0.3.0 | December 2026 | Platform figures (`PLATFORMS.md`), checked 14 December 2026 with sources: one master per ratio at 1080 px on the short side, H.264 and AAC-LC at the recorded frame rate, −14 LUFS and −1 dBTP, length and file-size limits by upload route, bitrate guidance, and 9:16 button areas to be measured from phone screenshots, with the largest published figures used until then. |
+| **0.3.1** | December 2026 | 9:16 button areas measured from screenshots (TikTok on a Tecno Camon 50 Pro, YouTube Shorts on a Tecno Pouvoir 4 Pro) and the figures `check_video.py` uses, rounded up with 20 px for error, replacing the largest published figures. Design rules: anything that has to be seen stays 60 px from the side edges, because TikTok cuts about 36 px off each side on tall screens. |
 
 ---
 

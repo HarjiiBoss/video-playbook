@@ -93,7 +93,7 @@ Text and logos stay clear of two areas, and `check_video.py` tests both:
 1. A fixed margin of **60 px** from every edge.
 2. Each platform's buttons and captions, as recorded in `PLATFORMS.md`.
 
-Footage may run to the edge. Text never overlaps other text, a logo or a pop-up card.
+Footage may run to the edge, but anything that has to be seen (a face, the work in hand) stays at least 60 px from the left and right edges: TikTok cuts about 36 px off each side on screens taller than 9:16 (see `PLATFORMS.md`). Text never overlaps other text, a logo or a pop-up card.
 
 ## 6. Colour
 
