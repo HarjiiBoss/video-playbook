@@ -29,6 +29,7 @@ from pathlib import Path
 import yaml
 
 from common import REPO, check_ffmpeg, fail, load_platforms
+import text_cards
 
 # Platform numbers come from playbook/platforms.yaml (decision C2).
 PLATFORMS = load_platforms()
@@ -51,9 +52,13 @@ DRAFT = {"short_side": 540, "crf": 28, "preset": "veryfast"}
 _L = PLATFORMS["loudness"]
 LOUDNESS = f"I={_L['integrated_lufs']}:TP={_L['render_true_peak_dbtp']}:LRA=11"
 
-# A fingerprint of this file. It goes into every piece's name, so pieces made by an
-# older version of make_video.py are rendered again rather than reused.
-TOOL_HASH = hashlib.sha1(Path(__file__).read_bytes()).hexdigest()[:8]
+# A fingerprint of this file and the text-card drawer. It goes into every piece's name,
+# so pieces made by an older version of either are rendered again rather than reused.
+TOOL_HASH = hashlib.sha1(Path(__file__).read_bytes()
+                         + Path(text_cards.__file__).read_bytes()).hexdigest()[:8]
+
+# Text cards fade in and out over this many seconds (DESIGN_RULES.md section 7: 150-400 ms).
+CARD_FADE = 0.25
 
 # Font for the shot labels on the contact sheet (any open-licence font in the repo would do).
 LABEL_FONT = REPO / "brands" / "fonts" / "atkinson-hyperlegible" / "AtkinsonHyperlegible-Bold.ttf"
@@ -148,8 +153,8 @@ def load(folder: Path) -> dict:
         if not 0 <= float(focus) <= 1:
             fail(f"{where}: focus must be between 0 and 1.")
         s["_focus"] = float(focus)
-        if s.get("text"):
-            print(f"Note: {where} has text; text cards are not drawn yet (text recipe, milestone 7).")
+        if s.get("text") or s.get("logo"):
+            check_card(s, where)
 
     if sb.get("cover"):
         print("Note: the cover is not exported yet (covers recipe, milestones 7 and 10).")
@@ -158,6 +163,30 @@ def load(folder: Path) -> dict:
 
     sb["_clips"] = clips
     return sb
+
+
+def check_card(s: dict, where: str) -> None:
+    """Text card timing: inside the shot, and long enough to read (DESIGN_RULES.md section 1).
+
+    A shot has one card; its lines share the card's time on screen, from the earliest
+    start to the latest end among them.
+    """
+    shot_len = (s["_out"] - s["_in"]) / s["_speed"]
+    items = s.get("text") or []
+    if s.get("logo") and not items:
+        fail(f"{where}: a logo needs a text card under it.")
+    starts = [seconds(t["start"], f"{where} text start") for t in items]
+    ends = [st + float(t["duration"]) for st, t in zip(starts, items)]
+    s["_card"] = (min(starts), max(ends))
+    if s["_card"][1] > shot_len + 0.01:
+        fail(f"{where}: the text card runs past the end of the shot ({shot_len:.2f} s).")
+    headline = items[0]["words"]
+    words = len(headline.split())
+    need = max(2.0, words / 3 + 1)
+    if words > 12:
+        fail(f"{where}: {words} words on one card; design rule 1 allows 12.")
+    if s["_card"][1] - s["_card"][0] < need - 0.01:
+        fail(f"{where}: {words} words need at least {need:.1f} s on screen (design rule 1).")
 
 
 def approved(sb: dict) -> bool:
@@ -199,7 +228,8 @@ def choose_fps(sb: dict) -> int:
     return min(STANDARD_FPS, key=lambda r: abs(r - top))
 
 
-def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path) -> Path:
+def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path,
+                platforms: list, ratio: str) -> Path:
     """Render one shot to a piece: cut, speed, fit to the frame, steady frame rate."""
     clip = sb["_clips"][s["clip"]]
     w, h = size
@@ -208,9 +238,13 @@ def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path
 
     # The piece's name is a fingerprint of everything that shapes it, including this
     # tool's own version, so an unchanged shot is not rendered again (decision R1).
+    card = s.get("_card")
+    brand_file = REPO / "brands" / f"{sb['video']['brand']}.yaml"
     key = json.dumps([s["clip"], s["_in"], s["_out"], s["_speed"], s["_focus"], keep_sound,
                       w, h, fps, mode, TOOL_HASH, clip["path"].stat().st_size,
-                      clip["path"].stat().st_mtime], sort_keys=True)
+                      clip["path"].stat().st_mtime, s.get("text"), s.get("logo"), platforms,
+                      brand_file.read_text() if card and brand_file.exists() else None],
+                     sort_keys=True, default=str)
     piece = work / f"{s['id']}-{hashlib.sha1(key.encode()).hexdigest()[:10]}.mkv"
     if piece.exists():
         print(f"  {s['id']}: unchanged, reused")
@@ -229,15 +263,32 @@ def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path
     cmd = ["ffmpeg", "-y", "-v", "error",
            # -ss and -to before -i: seek in the input; ffmpeg still cuts on the exact frame.
            "-ss", f"{s['_in']:.3f}", "-to", f"{s['_out']:.3f}", "-i", str(clip["path"])]
+    n_in = 1
+    if card:
+        # The card is a still image; -loop 1 repeats it for the length of the shot.
+        png = text_cards.card_png(s, sb["video"]["brand"], platforms, ratio, size,
+                                  work / f"{piece.stem}-card.png")
+        cmd += ["-loop", "1", "-t", f"{length:.3f}", "-i", str(png)]
+        n_in += 1
+        st, en = card
+        # Fade the card's see-through layer in at its start and out at its end; before
+        # and after, it is fully transparent. Then lay it over the picture.
+        graph = (f"[0:v]{vf}[base];"
+                 f"[1:v]format=rgba,fade=t=in:st={st:.3f}:d={CARD_FADE}:alpha=1,"
+                 f"fade=t=out:st={en - CARD_FADE:.3f}:d={CARD_FADE}:alpha=1[card];"
+                 f"[base][card]overlay=0:0:shortest=1,format=yuv420p[v]")
+        video = ["-filter_complex", graph, "-map", "[v]"]
+    else:
+        video = ["-vf", vf, "-map", "0:v:0"]
     if keep_sound and has_audio(clip["path"]):
-        cmd += ["-map", "0:v:0", "-map", "0:a:0",
-                "-af", "asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo"]
+        cmd += video + ["-map", "0:a:0",
+                        "-af", "asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo"]
     else:
         # Sped-up shots and muted footage get silence (decision R3), so every piece
         # has a sound track and the pieces join cleanly.
-        cmd += ["-f", "lavfi", "-t", f"{length:.3f}", "-i", "anullsrc=r=48000:cl=stereo",
-                "-map", "0:v:0", "-map", "1:a:0"]
-    cmd += ["-vf", vf, "-t", f"{length:.3f}",
+        cmd += ["-f", "lavfi", "-t", f"{length:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
+        cmd += video + ["-map", f"{n_in}:a:0"]
+    cmd += ["-t", f"{length:.3f}",
             "-c:v", "libx264", "-profile:v", "high", "-crf", str(mode["crf"]),
             "-preset", mode["preset"], "-pix_fmt", "yuv420p",
             "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
@@ -289,7 +340,9 @@ def contact_sheet(pieces: list, shots: list, target: Path, work: Path) -> None:
     """One still from the middle of each shot, in a grid, in shot order."""
     stills = []
     for p, s in zip(pieces, shots):
-        mid = (s["_out"] - s["_in"]) / s["_speed"] / 2
+        # The middle of the text card if the shot has one, so the still shows it;
+        # otherwise the middle of the shot.
+        mid = sum(s["_card"]) / 2 if s.get("_card") else (s["_out"] - s["_in"]) / s["_speed"] / 2
         still = work / f"{p.stem}.png"
         # Each still is labelled with its shot id, top left, white on a dark box.
         label = (f"drawtext=fontfile='{LABEL_FONT}':text='{s['id']}':x=h/40:y=h/40:"
@@ -348,7 +401,8 @@ def main() -> None:
     for ratio in dict.fromkeys(o["ratio"] for o in sb["video"]["outputs"]):
         size = frame_size(ratio, mode["short_side"])
         print(f"{ratio} at {size[0]} x {size[1]}:")
-        pieces = [render_shot(s, sb, size, fps, mode, work) for s in sb["shots"]]
+        platforms = [o["platform"] for o in sb["video"]["outputs"] if o["ratio"] == ratio]
+        pieces = [render_shot(s, sb, size, fps, mode, work, platforms, ratio) for s in sb["shots"]]
         name = ratio.replace(":", "x")
         if final:
             for o in (o for o in sb["video"]["outputs"] if o["ratio"] == ratio):

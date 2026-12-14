@@ -1,0 +1,15 @@
+# Numbers the tools read for this brand. brands/midesyarncreation.md holds the reasons
+# and contrast ratios; the two must match. Change both together.
+
+colours:
+  panel: "#A53692"       # purple, solid (never see-through)
+  text: "#FFFFFF"        # 5.93 : 1 on the panel
+  accent: "#FFEC25"      # yellow: the highlight strand or a price, one per card; 4.88 : 1
+
+fonts:                   # paths from the repository root
+  headline: brands/fonts/oswald/Oswald-Bold.ttf
+  body: brands/fonts/atkinson-hyperlegible/AtkinsonHyperlegible-Regular.ttf
+
+logo:
+  white: brands/assets/midesyarncreation/logo-white.png
+  colour: brands/assets/midesyarncreation/logo-colour.png
