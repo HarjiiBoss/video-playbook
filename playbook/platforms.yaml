@@ -1,0 +1,51 @@
+# Numbers the tools read. PLATFORMS.md holds their sources, dates and reasons,
+# and its tables must match this file. Change both together.
+
+checked: 2026-12-14
+
+masters:
+  sizes:                      # width, height in px; 1080 on the short side
+    "9:16": [1080, 1920]
+    "1:1": [1080, 1080]
+    "4:5": [1080, 1350]
+    "16:9": [1920, 1080]
+  max_fps: 60
+
+loudness:
+  integrated_lufs: -14
+  tolerance_lu: 1             # check_video.py passes -15 to -13
+  true_peak_max_dbtp: -1.0    # measured on the finished file
+  render_true_peak_dbtp: -1.5 # make_video.py aims lower: AAC encoding can add about 0.1 dB
+
+platforms:
+  tiktok:
+    max_length_s: 600
+    file_limit_mb:            # by upload route; 1 MB = 1,000,000 bytes
+      android-app: 72
+      iphone-app: 287.6
+    button_areas:             # 9:16, px on 1080 x 1920
+      top: 260
+      bottom: 410
+      left: 60
+      right: 200
+      right_from_y: 800
+  youtube-shorts:
+    max_length_s: 180
+    file_limit_mb: {}
+    button_areas:
+      top: 60
+      bottom: 140
+      left: 60
+      right: 170
+      right_from_y: 960
+  youtube:
+    max_length_s: null
+    file_limit_mb: {}
+  x:                          # standard account
+    max_length_s: 1200
+    file_limit_mb:
+      any: 8000
+  x-premium:
+    max_length_s: 7500
+    file_limit_mb:
+      any: 16000

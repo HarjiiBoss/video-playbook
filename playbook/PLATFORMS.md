@@ -4,6 +4,8 @@ Frame size, length, file limits, loudness and button areas for each platform. Pl
 
 Last full check: **14 December 2026**.
 
+The numbers the tools use are in `platforms.yaml`, next to this file. This file holds their sources, dates and reasons. The two must match: change both together.
+
 ---
 
 ## Masters

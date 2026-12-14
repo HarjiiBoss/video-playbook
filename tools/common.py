@@ -55,3 +55,9 @@ def free_gb(path: Path) -> float:
     while not path.exists():
         path = path.parent
     return shutil.disk_usage(path).free / 1e9
+
+
+def load_platforms() -> dict:
+    """The numbers in playbook/platforms.yaml (PLATFORMS.md holds their sources)."""
+    import yaml  # imported here so new_video.py, which does not need it, still runs without it
+    return yaml.safe_load((REPO / "playbook" / "platforms.yaml").read_text())

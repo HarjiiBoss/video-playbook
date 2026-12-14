@@ -3,7 +3,7 @@ brand: {{brand}}
 slug: {{slug}}
 posting_date: {{date}}
 outputs:
-  - platform:        # tiktok | youtube-shorts | youtube | x
+  - platform:        # tiktok | youtube-shorts | youtube | x | x-premium
     route:           # how it will be uploaded, for example android-app
     ratio:           # 9:16 | 1:1 | 4:5 | 16:9
 deadline:
