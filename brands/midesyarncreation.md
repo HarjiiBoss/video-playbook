@@ -1,7 +1,8 @@
 # midesyarncreation
 
 **Handle:** @midesyarncreation  
-**Platform:** TikTok (9:16)
+**Platform:** TikTok (9:16)  
+**Upload route:** TikTok app on Android (72 MB file limit; see `playbook/PLATFORMS.md`)
 
 ## Footage
 
