@@ -13,8 +13,10 @@ How it works (playbook, decision R1): each shot is rendered to its own short fil
 out/work/, then the pieces are joined without re-encoding the picture. A piece is only
 re-rendered when its shot, its clip or the output settings change.
 
-This first version cuts, joins, sets speed, fits footage to the ratio, fades the
-sound and sets loudness. Text, captions, music and covers come with their recipes.
+It cuts, joins, sets speed (with optional ramps), fits footage to the ratio, draws text
+cards, matches colour, steadies shaky shots, adds transitions, mixes in licensed music,
+moves cuts onto its beats, fades the sound and sets loudness. Captions and covers come
+with their recipes.
 """
 
 import argparse
@@ -22,6 +24,7 @@ import datetime
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -75,6 +78,19 @@ STAB_ZOOM_PCT = 10
 # half in each shot, so the length is unchanged.
 TRANSITIONS = {"cut", "crossfade", "dip"}
 DEFAULT_TRANSITION_S = {"crossfade": 0.4, "dip": 0.5}
+
+# Cutting on the beat (EDITING_CRAFT.md section 4, decision MU2): a shot marked on_beat
+# starts on the nearest beat if one is this close; the previous shot gets longer or
+# shorter to make room. If no beat is that close, the cut stays where it is.
+BEAT_SNAP_S = 0.25
+# With the original sound kept, the music is turned down this much from its own level,
+# unless level_db says otherwise. This is a fixed level, not a gap below the speech:
+# lowering music only while someone speaks is ducking (milestone 10). With the original
+# muted, loudness is set on the music alone, so no level is needed.
+MUSIC_UNDER_DB = -12
+# Speed ramps (EDITING_CRAFT.md section 5, decision MU3): the speed changes in this many
+# even steps. Each step is a plain speed, so the ramp is easy to check frame by frame.
+RAMP_STEPS = 5
 
 # Font for the shot labels on the contact sheet (any open-licence font in the repo would do).
 LABEL_FONT = REPO / "brands" / "fonts" / "atkinson-hyperlegible" / "AtkinsonHyperlegible-Bold.ttf"
@@ -176,18 +192,33 @@ def load(folder: Path) -> dict:
             fail(f"{where}: transition_in must be one of {', '.join(sorted(TRANSITIONS))}.")
         s["_trans"] = t
         s["_trans_s"] = float(s.get("transition_s", DEFAULT_TRANSITION_S.get(t, 0)))
-        if s.get("text") or s.get("logo"):
-            check_card(s, where)
+        ramp = s.get("speed_ramp") or {}
+        s["_ramp"] = (float(ramp.get("in", 0)), float(ramp.get("out", 0)))
+        if any(s["_ramp"]) and s["_speed"] <= 1:
+            fail(f"{where}: speed_ramp eases into a speed-up, so speed must be above 1.")
+        if min(s["_ramp"]) < 0:
+            fail(f"{where}: speed_ramp in and out are seconds of video, 0 or more.")
+        s["_clip_len"] = clip_len
+        segments(s, where)  # stops here if the ramps do not fit in the shot
 
     if shots[0]["_trans"] != "cut":
         fail("shot 1 cannot have a transition in: there is nothing before it.")
     if sum(1 for s in shots if s["_trans"] == "dip") > 1:
         fail("a dip to brand colour is used at most once a video (EDITING_CRAFT.md section 3).")
+
+    # Music and beats come before the length checks below, because a cut moved onto a
+    # beat changes the length of the shot before it.
+    sb["_music"] = load_music(sb, folder)
+    snap_to_beats(shots, sb["_music"], folder)
+
+    for s in shots:
+        if s.get("text") or s.get("logo"):
+            check_card(s, f"shot {s['id']}")
     for a_, b_ in zip(shots, shots[1:]):
         if b_["_trans"] != "cut":
             half = b_["_trans_s"] if b_["_trans"] == "crossfade" else b_["_trans_s"] / 2
             for sh in (a_, b_):
-                if (sh["_out"] - sh["_in"]) / sh["_speed"] < half + 0.2:
+                if shot_len(sh) < half + 0.2:
                     fail(f"shot {sh['id']} is too short for the {b_['_trans']} next to it.")
     # Each shot knows what its neighbours do, so a dip can fade out at its end.
     for a_, b_ in zip(shots, shots[1:]):
@@ -208,11 +239,108 @@ def load(folder: Path) -> dict:
 
     if sb.get("cover"):
         print("Note: the cover is not exported yet (covers recipe, milestones 7 and 10).")
-    if (sb.get("audio") or {}).get("music"):
-        print("Note: music is not mixed in yet (music recipe, milestone 7).")
+    if sb["_music"] and total_length(sb) > sb["_music"]["length"] - sb["_music"]["start"] + 0.01:
+        fail(f"the music runs out: {sb['_music']['length'] - sb['_music']['start']:.2f} s from "
+             f"music.start, but the video is {total_length(sb):.2f} s.")
 
     sb["_clips"] = clips
     return sb
+
+
+def audio_length(path: Path) -> float:
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    return float(out.strip())
+
+
+def load_music(sb: dict, folder: Path):
+    """audio.music: a file in this video's folder, where in it to start, and its level.
+
+    Where the track came from and its licence are logged in publish.yaml, not here
+    (decision MU1); the full render checks that log (licence_logged below).
+    """
+    m = (sb.get("audio") or {}).get("music")
+    if not m:
+        return None
+    if not isinstance(m, dict) or not m.get("file"):
+        fail("audio.music needs file: music/<name>.mp3 (or music: null for none).")
+    path = folder / m["file"]
+    if not path.is_file():
+        fail(f"music file {path} not found.")
+    keep = (sb.get("audio") or {}).get("original", "keep") == "keep"
+    return {"path": path, "file": m["file"],
+            "start": seconds(m["start"], "music start") if m.get("start") else 0.0,
+            "level_db": float(m.get("level_db", MUSIC_UNDER_DB if keep else 0)),
+            "length": audio_length(path)}
+
+
+def beat_times(music: dict, work: Path) -> list:
+    """The track's beats in seconds, found by aubio and kept in out/work/beats.json.
+
+    aubio reads WAV most reliably, so the track is first decoded to a mono WAV.
+    """
+    if not shutil.which("aubio"):
+        fail("on_beat needs aubio, which finds the beats: brew install aubio "
+             "(VIDEO_PLAYBOOK.md, Set-up).")
+    work.mkdir(parents=True, exist_ok=True)
+    cache_file = work / "beats.json"
+    cache = json.loads(cache_file.read_text()) if cache_file.exists() else {}
+    st = music["path"].stat()
+    key = f"{music['path'].name}|{st.st_size}|{st.st_mtime}"
+    if key not in cache:
+        wav = work / "music-beats.wav"
+        run(["ffmpeg", "-y", "-v", "error", "-i", str(music["path"]), "-ac", "1",
+             "-ar", "44100", str(wav)])
+        out = subprocess.run(["aubio", "beat", str(wav)], capture_output=True, text=True,
+                             check=True).stdout
+        cache[key] = [float(x) for x in out.split()]
+        cache_file.write_text(json.dumps(cache))
+    return cache[key]
+
+
+def snap_to_beats(shots: list, music, folder: Path) -> None:
+    """Move each on_beat cut to the nearest beat within BEAT_SNAP_S (decision MU2).
+
+    The cut is where the new shot starts; for a crossfade, the middle of the mix. To move
+    it, the previous shot ends earlier or later in its clip. Cuts are taken in order, so
+    each move is counted before the next cut is placed.
+    """
+    marked = [s for s in shots if s.get("on_beat")]
+    if not marked:
+        return
+    if not music:
+        fail("on_beat needs music: set audio.music in the storyboard.")
+    if shots[0].get("on_beat"):
+        print("Note: shot 1 starts the video; to start on a beat, set music.start to a beat.")
+    # Beats in video time: the music starts at music.start in the track.
+    beats = [b - music["start"] for b in beat_times(music, folder / "out" / "work")]
+    print(f"Beats: {len(beats)} found in {music['file']}; cuts move up to {BEAT_SNAP_S} s.")
+    start = 0.0
+    for k, s in enumerate(shots):
+        if k:
+            prev = shots[k - 1]
+            start += shot_len(prev) - (s["_trans_s"] if s["_trans"] == "crossfade" else 0)
+        if not (k and s.get("on_beat")):
+            continue
+        cut = start + (s["_trans_s"] / 2 if s["_trans"] == "crossfade" else 0)
+        near = min(beats, key=lambda b: abs(b - cut), default=None)
+        if near is None or abs(near - cut) > BEAT_SNAP_S:
+            print(f"  {s['id']}: no beat within {BEAT_SNAP_S} s of {cut:.2f} s; cut left there")
+            continue
+        delta = near - cut
+        # The previous shot's out point moves at its full speed (the part between ramps).
+        new_out = prev["_out"] + delta * prev["_speed"]
+        if new_out > prev["_clip_len"]:
+            print(f"  {s['id']}: the beat at {near:.2f} s needs more of clip {prev['clip']} "
+                  f"than it has; cut left at {cut:.2f} s")
+            continue
+        prev["_out"] = new_out
+        segments(prev, f"shot {prev['id']}")  # stops if a shorter shot no longer fits its ramps
+        start += delta
+        print(f"  {s['id']}: cut moved {delta:+.2f} s to the beat at {near:.2f} s "
+              f"({prev['id']} now ends at {prev['_out']:.3f} in its clip)")
 
 
 def check_card(s: dict, where: str) -> None:
@@ -221,15 +349,15 @@ def check_card(s: dict, where: str) -> None:
     A shot has one card; its lines share the card's time on screen, from the earliest
     start to the latest end among them.
     """
-    shot_len = (s["_out"] - s["_in"]) / s["_speed"]
+    length = shot_len(s)
     items = s.get("text") or []
     if s.get("logo") and not items:
         fail(f"{where}: a logo needs a text card under it.")
     starts = [seconds(t["start"], f"{where} text start") for t in items]
     ends = [st + float(t["duration"]) for st, t in zip(starts, items)]
     s["_card"] = (min(starts), max(ends))
-    if s["_card"][1] > shot_len + 0.01:
-        fail(f"{where}: the text card runs past the end of the shot ({shot_len:.2f} s).")
+    if s["_card"][1] > length + 0.01:
+        fail(f"{where}: the text card runs past the end of the shot ({length:.2f} s).")
     headline = items[0]["words"]
     words = len(headline.split())
     need = max(2.0, words / 3 + 1)
@@ -280,11 +408,75 @@ def prepare_colour(sb: dict, work: Path) -> None:
     cache_file.write_text(json.dumps(cache, indent=1))
 
 
+def segments(s: dict, where: str = "") -> list:
+    """The shot as parts of (seconds of clip, speed): ramp-in steps, full speed, ramp-out steps.
+
+    A ramp of R seconds is RAMP_STEPS steps of R / RAMP_STEPS seconds of video each. The
+    step speeds rise evenly on a ratio scale from 1 to the shot's speed (for 5x: 1.31,
+    1.71, 2.24, 2.92, 3.82), because the eye reads speed changes as ratios, not sums.
+    """
+    speed = s["_speed"]
+    ramp_in, ramp_out = s.get("_ramp", (0, 0))
+    steps = [speed ** (k / (RAMP_STEPS + 1)) for k in range(1, RAMP_STEPS + 1)]
+    up = [(ramp_in / RAMP_STEPS * sp, sp) for sp in steps] if ramp_in else []
+    down = [(ramp_out / RAMP_STEPS * sp, sp) for sp in reversed(steps)] if ramp_out else []
+    middle = (s["_out"] - s["_in"]) - sum(c for c, _ in up + down)
+    if middle < 0:
+        fail(f"{where}: the speed ramps need more of the clip than in to out gives.")
+    return up + [(middle, speed)] + down
+
+
+def shot_len(s: dict) -> float:
+    """A shot's length in the video, in seconds."""
+    return sum(c / sp for c, sp in segments(s))
+
+
+def pts_filter(s: dict) -> str:
+    """setpts for the shot's speed: one speed, or the ramp's steps.
+
+    setpts gives each frame its new time. With ramps, a frame's new time adds up the time
+    of each step before it: if(lt(x, end of step 1), time in step 1, if(...)). x is the
+    frame's time from the start of the shot, in clip seconds.
+    """
+    parts = segments(s)
+    if len(parts) == 1:
+        return f"setpts=(PTS-STARTPTS)/{s['_speed']}"
+    x = "(T-STARTT)"
+    src, out = 0.0, 0.0
+    pieces = []
+    for c, sp in parts:
+        pieces.append((src + c, f"{out:.6f}+({x}-{src:.6f})/{sp:.6f}"))
+        src, out = src + c, out + c / sp
+    expr = pieces[-1][1]
+    for end, here in reversed(pieces[:-1]):
+        expr = f"if(lt({x}\\,{end:.6f})\\,{here}\\,{expr})"
+    return f"setpts={expr}/TB"
+
+
 def total_length(sb: dict) -> float:
     """The video's length: the shots' lengths, less the overlap of each crossfade."""
     shots = sb["shots"]
-    return (sum((s["_out"] - s["_in"]) / s["_speed"] for s in shots)
+    return (sum(shot_len(s) for s in shots)
             - sum(s["_trans_s"] for s in shots if s["_trans"] == "crossfade"))
+
+
+MUSIC_LOG_FIELDS = ("file", "title", "artist", "source", "licence", "downloaded_on", "proof")
+
+
+def licence_logged(folder: Path, music: dict) -> list:
+    """What is missing from publish.yaml's music log for this track (decision MU1).
+
+    Music is only used with its licence on record: where it came from, the licence,
+    the day it was downloaded and a saved copy of the licence page as proof.
+    """
+    path = folder / "publish.yaml"
+    log = ((yaml.safe_load(path.read_text()) or {}).get("music") or {}) if path.exists() else {}
+    missing = [f for f in MUSIC_LOG_FIELDS if not log.get(f)]
+    if log.get("file") and log["file"] != music["file"]:
+        missing.append(f"file (the log names {log['file']}, the storyboard {music['file']})")
+    if log.get("proof") and not (folder / str(log["proof"])).is_file():
+        missing.append(f"proof (no file {log['proof']} in the video folder)")
+    return missing
 
 
 def approved(sb: dict) -> bool:
@@ -332,7 +524,7 @@ def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path
     clip = sb["_clips"][s["clip"]]
     w, h = size
     keep_sound = (sb.get("audio") or {}).get("original", "keep") == "keep" and s["_speed"] == 1
-    length = (s["_out"] - s["_in"]) / s["_speed"]
+    length = shot_len(s)
 
     # The piece's name is a fingerprint of everything that shapes it, including this
     # tool's own version, so an unchanged shot is not rendered again (decision R1).
@@ -347,7 +539,7 @@ def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path
                       w, h, fps, mode, TOOL_HASH, clip["path"].stat().st_size,
                       clip["path"].stat().st_mtime, s.get("text"), s.get("logo"),
                       s.get("logo_position"), s.get("_dip_in"), s.get("_dip_out"), platforms,
-                      s.get("_colour"), look, bool(s.get("stabilise")),
+                      s.get("_colour"), look, bool(s.get("stabilise")), s.get("_ramp"),
                       brand_file.read_text() if card and brand_file.exists() else None],
                      sort_keys=True, default=str)
     piece = work / f"{s['id']}-{hashlib.sha1(key.encode()).hexdigest()[:10]}.mkv"
@@ -376,7 +568,7 @@ def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path
         pre += colour.match_filter(s["_colour"]) + ","
     if look:
         pre += colour.look_filter(look) + ","
-    vf = (pre + f"setpts=(PTS-STARTPTS)/{s['_speed']},fps={fps},"
+    vf = (pre + f"{pts_filter(s)},fps={fps},"
           f"scale={w}:{h}:force_original_aspect_ratio=increase,"
           f"crop={w}:{h}:(iw-{w})*{s['_focus']}:(ih-{h})*{s['_focus']},"
           f"setsar=1,format=yuv420p")
@@ -434,18 +626,41 @@ def render_shot(s: dict, sb: dict, size: tuple, fps: int, mode: dict, work: Path
     return piece
 
 
-def loudness_filter(joined: Path, fades: str) -> str:
-    """Two-pass loudness: measure first, then set it exactly (linear, so no pumping)."""
-    res = run(["ffmpeg", "-hide_banner", "-i", str(joined), "-vn",
-               "-af", f"{fades}loudnorm={LOUDNESS}:print_format=json", "-f", "null", "-"])
+def sound_mix(sb: dict, total: float) -> tuple:
+    """The inputs and the start of the sound graph: the video's own sound, with any music.
+
+    The music is cut from music.start for the video's length. Under kept original sound
+    it sits level_db below it; with the original muted it is the whole sound. The graph
+    ends mid-chain, so the fades and loudness can follow it.
+    """
+    music = sb.get("_music")
+    if not music:
+        return [], "[0:a]"
+    m = (f"[1:a]atrim=start={music['start']:.3f}:duration={total:.3f},asetpts=PTS-STARTPTS,"
+         f"aresample=48000,aformat=channel_layouts=stereo,volume={music['level_db']}dB")
+    if (sb.get("audio") or {}).get("original", "keep") == "keep":
+        # normalize=0: amix would otherwise halve both sounds.
+        return ["-i", str(music["path"])], f"{m}[mu];[0:a][mu]amix=inputs=2:duration=first:normalize=0,"
+    return ["-i", str(music["path"])], f"{m},"
+
+
+def loudness_filter(joined: Path, extra: list, start: str, fades: str) -> str:
+    """Two-pass loudness: measure first, then set it exactly (linear, so no pumping).
+
+    Returns the whole sound graph, from start to the finished sound, labelled [aout].
+    """
+    res = run(["ffmpeg", "-hide_banner", "-i", str(joined), *extra, "-filter_complex",
+               f"{start}{fades}loudnorm={LOUDNESS}:print_format=json[aout]",
+               "-map", "[aout]", "-f", "null", "-"])
     # loudnorm prints its measurements as JSON at the end of the log.
     m = json.loads(res.stderr[res.stderr.rindex("{"):res.stderr.rindex("}") + 1])
     if float(m["input_i"]) < -70:
         # Silence (or nearly): there is nothing to set the loudness of.
-        return fades.rstrip(",") or "anull"
-    return (f"{fades}loudnorm={LOUDNESS}:measured_I={m['input_i']}:measured_TP={m['input_tp']}"
-            f":measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}"
-            f":offset={m['target_offset']}:linear=true")
+        return f"{start}{fades}anull[aout]"
+    return (f"{start}{fades}loudnorm={LOUDNESS}:measured_I={m['input_i']}"
+            f":measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
+            f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true,"
+            f"aresample=48000[aout]")
 
 
 def assemble(pieces: list, sb: dict, total: float, target: Path, work: Path,
@@ -474,7 +689,7 @@ def assemble(pieces: list, sb: dict, total: float, target: Path, work: Path,
         v, a, t = "[pv0]", "[pa0]", 0.0
         for k in range(1, len(pieces)):
             prev = shots[k - 1]
-            t += (prev["_out"] - prev["_in"]) / prev["_speed"]
+            t += shot_len(prev)
             cur = shots[k]
             if cur["_trans"] == "crossfade":
                 d = cur["_trans_s"]
@@ -502,8 +717,10 @@ def assemble(pieces: list, sb: dict, total: float, target: Path, work: Path,
         d = float(audio["fade_out"])
         fades += f"afade=t=out:st={max(total - d, 0):.3f}:d={d},"
 
-    run(["ffmpeg", "-y", "-v", "error", "-i", str(joined),
-         "-af", loudness_filter(joined, fades) + ",aresample=48000",
+    extra, start = sound_mix(sb, total)
+    run(["ffmpeg", "-y", "-v", "error", "-i", str(joined), *extra,
+         "-filter_complex", loudness_filter(joined, extra, start, fades),
+         "-map", "0:v", "-map", "[aout]",
          "-c:v", "copy", "-c:a", "aac", "-b:a", "384k",
          # faststart puts the index at the front, so platforms can start playing sooner.
          "-movflags", "+faststart", str(target)])
@@ -515,7 +732,7 @@ def contact_sheet(pieces: list, shots: list, target: Path, work: Path) -> None:
     for p, s in zip(pieces, shots):
         # The middle of the text card if the shot has one, so the still shows it;
         # otherwise the middle of the shot.
-        mid = sum(s["_card"]) / 2 if s.get("_card") else (s["_out"] - s["_in"]) / s["_speed"] / 2
+        mid = sum(s["_card"]) / 2 if s.get("_card") else shot_len(s) / 2
         still = work / f"{p.stem}.png"
         # Each still is labelled with its shot id, top left, white on a dark box.
         label = (f"drawtext=fontfile='{LABEL_FONT}':text='{s['id']}':x=h/40:y=h/40:"
@@ -557,6 +774,14 @@ def main() -> None:
     slug = folder.name
 
     final = approved(sb) and not args.draft
+    if sb["_music"]:
+        missing = licence_logged(folder, sb["_music"])
+        if missing and final:
+            fail("the music's licence is not logged in publish.yaml; missing: "
+                 + ", ".join(missing) + ".")
+        if missing:
+            print("Note: before the full render, log the music in publish.yaml; missing: "
+                  + ", ".join(missing) + ".")
     mode = FINAL if final else DRAFT
     fps = choose_fps(sb)
     total = total_length(sb)

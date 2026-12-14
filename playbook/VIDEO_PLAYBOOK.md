@@ -2,7 +2,7 @@
 ## How Claude Edits a Video, the Same Way Every Time
 
 **Author:** Taofeek Salami  
-**Current Version:** 0.11.0  
+**Current Version:** 0.12.0  
 **First Formalised:** December 2026  
 **Last Updated:** December 2026
 
@@ -35,7 +35,8 @@ It covers short social videos and YouTube videos made with ffmpeg on a Mac: cutt
 | 0.8.0 | December 2026 | Text cards (text recipe, first version): `tools/text_cards.py` draws each shot's card with Pillow and `make_video.py` lays it over the shot with a fade; layout from the design rules and the platform's button areas; checks on words per card, time on screen and fit. Brand values the tools read go in `brands/<brand>.yaml`; logo PNGs rendered from the SVGs. Pillow added to `requirements.txt`. |
 | 0.9.0 | December 2026 | Craft layer: `playbook/EDITING_CRAFT.md` (editing in passes; cut types including J- and L-cuts; transitions; rhythm; speed ramps, punch-ins, stabilisation; colour match then brand look; voice clean-up, room tone, ducking, sound effects; word-by-word captions; review passes), each rule tied to a storyboard field. Review passes added to the workflow and as a checklist in the brief. The storyboard template lists the new fields. Nine recipes added for v1.0 (20 in all). Styles are measured as a fingerprint of a reference video. Design rule 10 says plainly that only punch-ins and whooshes on every cut are banned. |
 | 0.10.0 | December 2026 | Milestone 7b, part 1: transitions (crossfade, dip to brand colour), text positions upper and centre, text slide-up, logo top left by default. The video's length now counts crossfade overlaps, in `make_video.py` and `check_video.py` alike. `check_video.py` reports a silent video as a WARN, not a failed loudness check. |
-| **0.11.0** | December 2026 | Milestone 7b, part 2: colour match on neutral areas with capped corrections (`tools/colour.py`), the brand look from the brand's YAML file, and stabilisation (vidstab) with the crop held to 10%. Her brand look: contrast and saturation ×1.05, no tint. |
+| 0.11.0 | December 2026 | Milestone 7b, part 2: colour match on neutral areas with capped corrections (`tools/colour.py`), the brand look from the brand's YAML file, and stabilisation (vidstab) with the crop held to 10%. Her brand look: contrast and saturation ×1.05, no tint. |
+| **0.12.0** | December 2026 | Milestone 7b, part 3: music mixed in from a file in the video folder (`audio.music`); cuts moved onto the music's beats (`on_beat`, beats found by aubio, moves of up to 0.25 s); stepped speed ramps (`speed_ramp`, 5 steps). A full render with music needs the track's licence logged in `publish.yaml`. Music for posts that sell comes from Pixabay Music (decision MU1). aubio added to the set-up. |
 
 ---
 
@@ -77,7 +78,8 @@ Each video has one folder, `~/videos/<brand>/<slug>/`. The slug is the planned p
 |------|-------|
 | `brief.md` | A block of fields (brand, slug, posting date, deadline), then what the video is for, in words |
 | `storyboard.yaml` | The outputs (platform, upload route, ratio), the shot-by-shot plan and the approval status. The outputs are set here only, so there is one place to change them. |
-| `publish.yaml` | Post links and dates, and the music's title, source and licence |
+| `publish.yaml` | Post links and dates, and the music's log: file, title, artist, source page, licence, download date and proof |
+| `music/` | The music track and a saved copy of its licence page, made when a track is chosen |
 | `raw/` | The footage, as it came off the phone |
 | `out/` | Drafts and renders |
 
@@ -90,7 +92,7 @@ python tools/make_video.py ~/videos/<brand>/<slug>            # draft, or full r
 python tools/make_video.py ~/videos/<brand>/<slug> --draft    # draft even when approved
 ```
 
-`make_video.py` reads `storyboard.yaml` and stops on anything that would make a wrong render: a missing clip, a shot past the end of its clip, an unquoted time, an unknown ratio.
+`make_video.py` reads `storyboard.yaml` and stops on anything that would make a wrong render: a missing clip, a shot past the end of its clip, an unquoted time, an unknown ratio, music shorter than the video. A full render with music also stops until the music is logged in `publish.yaml`.
 
 | How it renders | Why |
 |----------------|-----|
@@ -103,6 +105,9 @@ python tools/make_video.py ~/videos/<brand>/<slug> --draft    # draft even when 
 | Colour: with `match_to`, each shot's neutral areas (near-white and grey) are measured against the reference clip and corrected, capped at ±25 brightness and ±6 white-balance points; the measurements are kept in `out/work/colour.json`. With `look: brand`, the brand's light grade follows. `stabilise: true` steadies a shot on its original frames, before any speed change, with the crop held to 10%. | `EDITING_CRAFT.md` sections 5 and 6; decisions C1, C2, S1. |
 | Transitions: a hard cut by default; `transition_in: crossfade` overlaps two shots for 0.4 s (the video is shorter by that much); `transition_in: dip` fades out to the brand's panel colour and back in over 0.5 s, at most once a video. Without crossfades the pieces join without re-encoding; with them, the join is encoded once. | `EDITING_CRAFT.md` section 3. |
 | Text cards sit `lower` (default), `upper` or `centre`; `motion: slide-up` makes a card rise 54 px while it fades in. The logo sits top left by default (`logo_position`: `top-left`, `top-right` or `above-card`). `make_video.py` stops a card or logo that would overlap, sit in a button area or run under the right-hand buttons. | Decisions L2 and R7; design rules 5 and 7. |
+| Music: `audio.music.file` is mixed in from `music.start` for the video's length. With the original sound muted, the music is the whole sound; with it kept, the music is lowered 12 dB from its own level (`level_db`) until ducking arrives in milestone 10. | Decision MU1: a file we hold is a file we can measure, cut to and log. |
+| Cuts on beats: a shot marked `on_beat: true` starts on the nearest beat within 0.25 s; the shot before it ends earlier or later in its clip to make room. For a crossfade, the middle of the mix lands on the beat. Beats are found by aubio and kept in `out/work/beats.json`. `make_video.py` prints each move, and each cut it left alone. | Decision MU2: the approved timing moves by a quarter-second at most. |
+| Speed ramps: `speed_ramp: {in: 0.8, out: 0.8}` eases into and out of a shot's speed over that many seconds of video, in 5 even steps of speed (for 5×: 1.31, 1.71, 2.24, 2.92, 3.82×). The eased parts play slower, so a ramp makes the shot longer. | Decision MU3: each step is a plain speed, so the ramp can be checked frame by frame. |
 | Sound is faded as the storyboard says, then set to −14 LUFS with peaks aimed at −1.5 dBTP, in two passes (measure, then set). | PLATFORMS.md, Masters. Two passes hit the target without pumping. Encoding the sound to AAC afterwards can push peaks up by about 0.1 dB, so the aim is half a decibel under the −1 dBTP limit. |
 
 Final renders are masters, not upload files: phone footage at CRF 18 can run to about 25 Mbps, far over a 72 MB limit for a minute of video. Fitting a file to its upload limit is the compression recipe.
@@ -124,7 +129,7 @@ For each output in the storyboard, `check_video.py` checks its file in `out/` an
 | File size | Yes | No | Within the limit for the output's upload route |
 | Loudness | Yes | Yes | −14 ± 1 LUFS, and true peak no higher than −1.0 dBTP, measured on the finished file |
 
-All the limits come from `playbook/platforms.yaml`. Button areas, caption contrast and the music licence are added in milestone 11.
+All the limits come from `playbook/platforms.yaml`. Button areas, caption contrast and the music licence are added in milestone 11; until then, `make_video.py` refuses a full render whose music is not logged in `publish.yaml`.
 
 ## The Approval Gate
 
@@ -144,6 +149,7 @@ Everything runs on the Mac. Claude can also run renders and checks in its own wo
 | ffmpeg-full | 9.1, 14 Dec 2026 | `brew install ffmpeg-full`, then put it on the path (step 1 below) | The standard Homebrew `ffmpeg` has no `drawtext`, `subtitles` or `ass` filters, so it cannot put text on screen or burn in captions. |
 | whisper.cpp (`whisper-cli`) | 14 Dec 2026 | Comes with ffmpeg-full | Speech-to-text that runs on the Mac's graphics chip and fits in 8 GB of RAM. Speech models cannot run in Claude's workspace. |
 | Whisper model `large-v3-turbo-q5_0` | 14 Dec 2026 | Downloaded to `~/models/whisper/` (step 2 below) | The most accurate model that is practical on an 8 GB Mac; about 550 MB. |
+| aubio | 0.4.9, 14 Dec 2026 | `brew install aubio` | Finds the beats in a music track, so cuts can land on them (decision B1). |
 | Python | 3.13.18, Homebrew | `brew install python@3.13` | The repository's `.venv` is built from Homebrew's Python, not Anaconda's, so a conda update cannot break it. |
 
 ## First-time set-up
@@ -170,6 +176,10 @@ Everything runs on the Mac. Claude can also run renders and checks in its own wo
    ffmpeg -hide_banner -filters | grep -wE "drawtext|subtitles|ass|loudnorm|ebur128|silencedetect|xfade|whisper"
    ```
    All eight should be listed. The tools run this check themselves before rendering.
+5. Install aubio, which finds the beats in music:
+   ```bash
+   brew install aubio
+   ```
 
 ## Checking the Set-up
 
@@ -180,6 +190,7 @@ which ffmpeg
 ffmpeg -version | head -1
 ffmpeg -hide_banner -filters | grep -wE "drawtext|subtitles|ass|loudnorm|ebur128|silencedetect|xfade|whisper"
 which whisper-cli
+aubio --version
 ls -lh ~/models/whisper
 cd ~/video-playbook
 source .venv/bin/activate
@@ -195,6 +206,7 @@ df -h ~ | tail -1
 | ffmpeg version | 9.1 or later | 9.1 |
 | Filters | All eight listed | Pass |
 | `which whisper-cli` | `/opt/homebrew/bin/whisper-cli` | Pass |
+| aubio | 0.4.9 or later | 0.4.9 |
 | Whisper model | `ggml-large-v3-turbo-q5_0.bin` in `~/models/whisper/` | 547 MB |
 | `which python` (venv active) | `~/video-playbook/.venv/bin/python`, even with conda's `(base)` active | Pass |
 | Python | 3.13 | 3.13.18 |

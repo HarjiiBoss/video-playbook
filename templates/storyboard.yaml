@@ -40,8 +40,8 @@ shots:
     # cut: action            # action | match | jump: intent, for the review passes
     # audio_lead: 0.5        # J-cut: this shot's sound starts early (10)
     # audio_tail: 0.5        # L-cut: this shot's sound runs on (10)
-    # on_beat: true          # start on the nearest music beat (7)
-    # speed_ramp: {in: 0.5, out: 0.5}                    # ease into and out of the speed (7)
+    # on_beat: true          # start on the nearest music beat, if within 0.25 s
+    # speed_ramp: {in: 0.5, out: 0.5}  # seconds of easing into and out of the speed
     # punch_in: {at: "00:01.200", scale: 1.15, hold: 1.0} # (7)
     # stabilise: true        # steady a handheld shot before any speed change
     # match_to: c1           # this shot only: colour-match to another clip
@@ -57,7 +57,11 @@ shots:
 
 audio:
   original: keep             # keep | mute
-  music: null                # file, title, licence; duck: true lowers it under speech (7, 10)
+  music: null                # or, with the track logged in publish.yaml:
+  #   file: music/<name>.mp3
+  #   start: "00:00.000"     # where in the track the video starts
+  #   level_db: -12          # with original kept: lowered this much from its own level
+  #   duck: true             # lower it under speech (10)
   # voice: clean             # noise reduction, EQ, compression (10)
   # room_tone: true          # fill gaps with the room's own sound (10)
   # sfx: []                  # subtle, licensed, each logged in publish.yaml
