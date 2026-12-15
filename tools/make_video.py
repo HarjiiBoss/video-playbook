@@ -222,7 +222,7 @@ def load(folder: Path) -> dict:
     # Music and beats come before the length checks below, because a cut moved onto a
     # beat changes the length of the shot before it.
     sb["_music"] = load_music(sb, folder)
-    snap_to_beats(shots, sb["_music"], folder)
+    snap_to_beats(shots, sb["_music"], folder, sb.get("_music_in_app", False))
 
     for s in shots:
         if s.get("text") or s.get("logo"):
@@ -318,8 +318,16 @@ def load_music(sb: dict, folder: Path):
 
     Where the track came from and its licence are logged in publish.yaml, not here
     (decision MU1); the full render checks that log (licence_logged below).
+
+    music: in-app means a sound from TikTok's Commercial Sounds, added in the app after
+    the render (decision MU4). The licence only covers use inside TikTok, so the file
+    never passes through this tool: the video is exported without music, and there are
+    no beats to cut to.
     """
     m = (sb.get("audio") or {}).get("music")
+    if m == "in-app":
+        sb["_music_in_app"] = True
+        return None
     if not m:
         return None
     if not isinstance(m, dict) or not m.get("file"):
@@ -358,7 +366,7 @@ def beat_times(music: dict, work: Path) -> list:
     return cache[key]
 
 
-def snap_to_beats(shots: list, music, folder: Path) -> None:
+def snap_to_beats(shots: list, music, folder: Path, in_app: bool = False) -> None:
     """Move each on_beat cut to the nearest beat within BEAT_SNAP_S (decision MU2).
 
     The cut is where the new shot starts; for a crossfade, the middle of the mix. To move
@@ -369,6 +377,9 @@ def snap_to_beats(shots: list, music, folder: Path) -> None:
     if not marked:
         return
     if not music:
+        if in_app:
+            fail("on_beat needs a track this tool mixes; with music: in-app the beats are "
+                 "not known. Take on_beat off, or use a music file.")
         fail("on_beat needs music: set audio.music in the storyboard.")
     if shots[0].get("on_beat"):
         print("Note: shot 1 starts the video; to start on a beat, set music.start to a beat.")
@@ -936,6 +947,9 @@ def main() -> None:
         if missing:
             print("Note: before the full render, log the music in publish.yaml; missing: "
                   + ", ".join(missing) + ".")
+    if sb.get("_music_in_app"):
+        print("Note: music: in-app. This video is exported without music; add the sound in "
+              "TikTok from Commercial Sounds, then log its name in publish.yaml (MU4).")
     mode = FINAL if final else DRAFT
     fps = choose_fps(sb)
     total = total_length(sb)

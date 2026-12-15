@@ -60,7 +60,7 @@ shots:
 
 audio:
   original: keep             # keep | mute
-  music: null                # or, with the track logged in publish.yaml:
+  music: null                # null | in-app (a TikTok Commercial Sound, added in the app) | or a file, logged in publish.yaml:
   #   file: music/<name>.mp3
   #   start: "00:00.000"     # where in the track the video starts
   #   level_db: -12          # with original kept: lowered this much from its own level
