@@ -6,7 +6,8 @@ posts:
     url:
     posted_on:               # YYYY-MM-DD
 
-music:                       # null if the video has no music; make_video.py checks it before a full render
+music:                       # null if the video has no music; make_video.py checks a music file before a full render
+                             # music: in-app: title, then source: TikTok Commercial Sounds, licence: TikTok Commercial Music Library
   file:                      # as in the storyboard, for example music/<name>.mp3
   title:
   artist:
